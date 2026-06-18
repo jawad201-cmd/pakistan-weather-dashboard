@@ -1,0 +1,948 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pakistan Weather Intelligence</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap');
+
+  :root {
+    --bg: #0b0f1a;
+    --surface: #111827;
+    --surface2: #1a2235;
+    --border: #1f2d44;
+    --text: #e2e8f0;
+    --text-dim: #64748b;
+    --text-muted: #334155;
+    --accent: #f97316;
+    --accent2: #3b82f6;
+    --accent3: #10b981;
+    --accent4: #a855f7;
+    --heat1: #1e3a5f;
+    --heat2: #2563eb;
+    --heat3: #16a34a;
+    --heat4: #ca8a04;
+    --heat5: #dc2626;
+    --heat6: #7c3aed;
+    --radius: 12px;
+    --shadow: 0 4px 24px rgba(0,0,0,0.4);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Inter', sans-serif;
+    font-size: 14px;
+    min-height: 100vh;
+  }
+
+  /* ── HEADER ── */
+  .header {
+    padding: 28px 40px 20px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 20px;
+    flex-wrap: wrap;
+  }
+  .header-left h1 {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 26px;
+    font-weight: 700;
+    letter-spacing: -0.5px;
+    color: #fff;
+  }
+  .header-left h1 span { color: var(--accent); }
+  .header-left p {
+    color: var(--text-dim);
+    font-size: 13px;
+    margin-top: 4px;
+  }
+  .header-controls {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .pill-btn {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+    padding: 7px 14px;
+    border-radius: 100px;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.15s;
+    font-family: 'Inter', sans-serif;
+  }
+  .pill-btn:hover, .pill-btn.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+  select {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 7px 32px 7px 12px;
+    border-radius: 8px;
+    font-size: 12px;
+    cursor: pointer;
+    font-family: 'Inter', sans-serif;
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 10px center;
+  }
+
+  /* ── KPI STRIP ── */
+  .kpi-strip {
+    display: flex;
+    gap: 12px;
+    padding: 20px 40px;
+    border-bottom: 1px solid var(--border);
+    overflow-x: auto;
+  }
+  .kpi-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px 20px;
+    min-width: 140px;
+    flex: 1;
+    position: relative;
+    overflow: hidden;
+  }
+  .kpi-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+  }
+  .kpi-card.orange::before { background: var(--accent); }
+  .kpi-card.blue::before { background: var(--accent2); }
+  .kpi-card.green::before { background: var(--accent3); }
+  .kpi-card.purple::before { background: var(--accent4); }
+  .kpi-label {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    color: var(--text-dim);
+    font-weight: 500;
+    margin-bottom: 6px;
+  }
+  .kpi-value {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 28px;
+    font-weight: 700;
+    line-height: 1;
+    color: #fff;
+  }
+  .kpi-sub {
+    font-size: 11px;
+    color: var(--text-dim);
+    margin-top: 4px;
+  }
+
+  /* ── GRID ── */
+  .dashboard-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: auto auto auto;
+    gap: 16px;
+    padding: 20px 40px 40px;
+  }
+  @media (max-width: 1100px) {
+    .dashboard-grid { grid-template-columns: 1fr; }
+  }
+
+  .chart-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px;
+    box-shadow: var(--shadow);
+    overflow: hidden;
+  }
+  .chart-card.full-width { grid-column: 1 / -1; }
+
+  .chart-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 16px;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .chart-title {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 15px;
+    font-weight: 600;
+    color: #fff;
+  }
+  .chart-subtitle {
+    font-size: 11px;
+    color: var(--text-dim);
+    margin-top: 2px;
+  }
+  .chart-controls { display: flex; gap: 6px; flex-wrap: wrap; }
+  .sm-btn {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+    padding: 4px 10px;
+    border-radius: 6px;
+    font-size: 11px;
+    cursor: pointer;
+    font-family: 'Inter', sans-serif;
+    transition: all 0.15s;
+  }
+  .sm-btn:hover, .sm-btn.active {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  /* ── TOOLTIP ── */
+  .tooltip {
+    position: fixed;
+    background: #1e293b;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 14px;
+    font-size: 12px;
+    pointer-events: none;
+    z-index: 9999;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+    max-width: 220px;
+    display: none;
+  }
+  .tooltip strong {
+    display: block;
+    color: var(--accent);
+    font-size: 13px;
+    margin-bottom: 4px;
+    font-family: 'Space Grotesk', sans-serif;
+  }
+
+  /* ── SVG DEFAULTS ── */
+  svg text { font-family: 'Inter', sans-serif; }
+  .axis line, .axis path { stroke: var(--border); }
+  .axis text { fill: var(--text-dim); font-size: 11px; }
+  .grid line { stroke: var(--border); stroke-opacity: 0.5; stroke-dasharray: 3,3; }
+  .grid path { display: none; }
+
+  /* ── LEGEND ── */
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 12px;
+  }
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11px;
+    color: var(--text-dim);
+    cursor: pointer;
+  }
+  .legend-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  /* ── LOADING ── */
+  .loading {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 200px;
+    color: var(--text-dim);
+    font-size: 13px;
+  }
+
+  .no-select { user-select: none; }
+
+  /* filter badge */
+  .filter-badge {
+    background: rgba(249,115,22,0.15);
+    border: 1px solid rgba(249,115,22,0.3);
+    color: var(--accent);
+    padding: 3px 10px;
+    border-radius: 100px;
+    font-size: 11px;
+  }
+</style>
+</head>
+<body>
+
+<div class="tooltip" id="tooltip"></div>
+
+<!-- HEADER -->
+<div class="header">
+  <div class="header-left">
+    <h1>Pakistan <span>Weather</span> Intelligence</h1>
+    <p>18 cities · June 14–19, 2026 · Hourly data · 720 records · DSC327 Data Visualization Lab</p>
+  </div>
+  <div class="header-controls">
+    <select id="cityFilter">
+      <option value="all">All Cities</option>
+    </select>
+    <span class="filter-badge" id="filterBadge">720 records</span>
+  </div>
+</div>
+
+<!-- KPI STRIP -->
+<div class="kpi-strip">
+  <div class="kpi-card orange">
+    <div class="kpi-label">Peak Temperature</div>
+    <div class="kpi-value" id="kpiMaxTemp">—</div>
+    <div class="kpi-sub" id="kpiMaxTempCity">—</div>
+  </div>
+  <div class="kpi-card blue">
+    <div class="kpi-label">Coolest City</div>
+    <div class="kpi-value" id="kpiMinTemp">—</div>
+    <div class="kpi-sub" id="kpiMinTempCity">—</div>
+  </div>
+  <div class="kpi-card green">
+    <div class="kpi-label">Avg Humidity</div>
+    <div class="kpi-value" id="kpiHumidity">—</div>
+    <div class="kpi-sub">Across all readings</div>
+  </div>
+  <div class="kpi-card purple">
+    <div class="kpi-label">Max Wind Gust</div>
+    <div class="kpi-value" id="kpiWindGust">—</div>
+    <div class="kpi-sub" id="kpiWindCity">—</div>
+  </div>
+  <div class="kpi-card orange">
+    <div class="kpi-label">Total Rainfall</div>
+    <div class="kpi-value" id="kpiPrecip">—</div>
+    <div class="kpi-sub">mm accumulated</div>
+  </div>
+</div>
+
+<!-- DASHBOARD GRID -->
+<div class="dashboard-grid">
+
+  <!-- LINE CHART -->
+  <div class="chart-card full-width">
+    <div class="chart-header">
+      <div>
+        <div class="chart-title">Temperature Timeline</div>
+        <div class="chart-subtitle">Hourly temperature (°F) across cities — click legend to toggle</div>
+      </div>
+      <div class="chart-controls">
+        <button class="sm-btn active" onclick="setLineMetric('temp',this)">Temperature</button>
+        <button class="sm-btn" onclick="setLineMetric('rh',this)">Humidity %</button>
+        <button class="sm-btn" onclick="setLineMetric('wind_spd',this)">Wind Speed</button>
+        <button class="sm-btn" onclick="setLineMetric('solar_rad',this)">Solar Rad</button>
+      </div>
+    </div>
+    <div id="lineChart"></div>
+    <div class="legend" id="lineLegend"></div>
+  </div>
+
+  <!-- BAR CHART -->
+  <div class="chart-card">
+    <div class="chart-header">
+      <div>
+        <div class="chart-title">Average Temperature by City</div>
+        <div class="chart-subtitle">Mean daily temp — hover bars for detail</div>
+      </div>
+      <div class="chart-controls">
+        <button class="sm-btn active" onclick="setBarMetric('temp',this)">Temp</button>
+        <button class="sm-btn" onclick="setBarMetric('app_temp',this)">Feels Like</button>
+        <button class="sm-btn" onclick="setBarMetric('rh',this)">Humidity</button>
+        <button class="sm-btn" onclick="setBarMetric('wind_spd',this)">Wind</button>
+      </div>
+    </div>
+    <div id="barChart"></div>
+  </div>
+
+  <!-- PIE / DONUT CHART -->
+  <div class="chart-card">
+    <div class="chart-header">
+      <div>
+        <div class="chart-title">Weather Condition Distribution</div>
+        <div class="chart-subtitle">Proportion of sky conditions across all records</div>
+      </div>
+      <div class="chart-controls">
+        <button class="sm-btn active" onclick="setPieMode('condition',this)">Condition</button>
+        <button class="sm-btn" onclick="setPieMode('daytime',this)">Day/Night</button>
+      </div>
+    </div>
+    <div id="pieChart" style="display:flex;gap:20px;align-items:center;flex-wrap:wrap;"></div>
+  </div>
+
+  <!-- SCATTER PLOT -->
+  <div class="chart-card">
+    <div class="chart-header">
+      <div>
+        <div class="chart-title">Temperature vs Humidity</div>
+        <div class="chart-subtitle">Each point = one hourly reading, colored by city</div>
+      </div>
+      <div class="chart-controls">
+        <button class="sm-btn active" onclick="setScatterY('rh',this)">vs Humidity</button>
+        <button class="sm-btn" onclick="setScatterY('wind_spd',this)">vs Wind</button>
+        <button class="sm-btn" onclick="setScatterY('solar_rad',this)">vs Solar</button>
+      </div>
+    </div>
+    <div id="scatterChart"></div>
+  </div>
+
+  <!-- HEATMAP -->
+  <div class="chart-card full-width">
+    <div class="chart-header">
+      <div>
+        <div class="chart-title">City × Day Temperature Heatmap</div>
+        <div class="chart-subtitle">Mean temperature per city per day — darker = hotter</div>
+      </div>
+      <div class="chart-controls">
+        <button class="sm-btn active" onclick="setHeatMetric('temp',this)">Temp</button>
+        <button class="sm-btn" onclick="setHeatMetric('rh',this)">Humidity</button>
+        <button class="sm-btn" onclick="setHeatMetric('uv',this)">UV Index</button>
+        <button class="sm-btn" onclick="setHeatMetric('precip',this)">Precipitation</button>
+      </div>
+    </div>
+    <div id="heatmapChart"></div>
+  </div>
+
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════
+// DATA
+// ═══════════════════════════════════════════════════════════
+const RAW = [{"city": "Karachi", "datetime": "2024-06-14:18", "timestamp_local": "2024-06-14T23:00:00", "temp": 88.3, "app_temp": 102.9, "rh": 73.0, "wind_spd": 10.4, "wind_gust_spd": 12.3, "precip": 0.0, "clouds": 54.0, "uv": 0.0, "solar_rad": 0.0, "pres": 1001.5, "vis": 14.9, "description": "Few clouds", "pod": "n", "lat": 24.8607, "lon": 67.0011}, {"city": "Karachi", "datetime": "2024-06-14:21", "timestamp_local": "2024-06-15T02:00:00", "temp": 87.6, "app_temp": 102.6, "rh": 76.0, "wind_spd": 8.1, "wind_gust_spd": 12.7, "precip": 0.0, "clouds": 53.0, "uv": 0.0, "solar_rad": 0.0, "pres": 1000.5, "vis": 14.9, "description": "Few clouds", "pod": "n", "lat": 24.8607, "lon": 67.0011}, {"city": "Karachi", "datetime": "2024-06-15:00", "timestamp_local": "2024-06-15T05:00:00", "temp": 86.9, "app_temp": 101.5, "rh": 78.0, "wind_spd": 8.1, "wind_gust_spd": 14.2, "precip": 0.001, "clouds": 57.0, "uv": 0.0, "solar_rad": 0.0, "pres": 1000.5, "vis": 14.9, "description": "Scattered clouds", "pod": "n", "lat": 24.8607, "lon": 67.0011}, {"city": "Karachi", "datetime": "2024-06-15:03", "timestamp_local": "2024-06-15T08:00:00", "temp": 88.5, "app_temp": 104.1, "rh": 74.0, "wind_spd": 6.9, "wind_gust_spd": 14.1, "precip": 0.0, "clouds": 57.0, "uv": 2.8, "solar_rad": 398.55627, "pres": 1002.5, "vis": 14.9, "description": "Scattered clouds", "pod": "d", "lat": 24.8607, "lon": 67.0011}, {"city": "Karachi", "datetime": "2024-06-15:06", "timestamp_local": "2024-06-15T11:00:00", "temp": 93.4, "app_temp": 109.2, "rh": 61.0, "wind_spd": 9.2, "wind_gust_spd": 15.0, "precip": 0.0, "clouds": 58.0, "uv": 9.8, "solar_rad": 886.5209, "pres": 1002.0, "vis": 14.9, "description": "Scattered clouds", "pod": "d", "lat": 24.8607, "lon": 67.0011}, {"city": "Karachi", "datetime": "2024-06-15:09", "timestamp_local": "2024-06-15T14:00:00", "temp": 96.1, "app_temp": 113.6, "rh": 57.0, "wind_spd": 11.5, "wind_gust_spd": 14.7, "precip": 0.0, "clouds": 53.0, "uv": 10.0, "solar_rad": 896.0001, "pres": 1000.5, "vis": 14.9, "description": "Few clouds", "pod": "d", "lat": 24.8607, "lon": 67.0011}, {"city": "Karachi", "datetime": "2024-06-15:12", "timestamp_local": "2024-06-15T17:00:00", "temp": 93.6, "app_temp": 111.3, "rh": 63.0, "wind_spd": 12.7, "wind_gust_spd": 15.9, "precip": 0.0, "clouds": 48.0, "uv": 2.9, "solar_rad": 418.59903, "pres": 1000.0, "vis": 14.9, "description": "Few clouds", "pod": "d", "lat": 24.8607, "lon": 67.0011}, {"city": "Karachi", "datetime": "2024-06-15:15", "timestamp_local": "2024-06-15T20:00:00", "temp": 89.2, "app_temp": 105.0, "rh": 72.0, "wind_spd": 9.2, "wind_gust_spd": 11.7, "precip": 0.0, "clouds": 55.0, "uv": 0.0, "solar_rad": 0.0, "pres": 1001.0, "vis": 14.9, "description": "Few clouds", "pod": "n", "lat": 24.8607, "lon": 67.0011}, {"city": "Karachi", "datetime": "2024-06-15:18", "timestamp_local": "2024-06-15T23:00:00", "temp": 88.3, "app_temp": 104.2, "rh": 75.0, "wind_spd": 9.2, "wind_gust_spd": 10.1, "precip": 0.0, "clouds": 52.0, "uv": 0.0, "solar_rad": 0.0, "pres": 1002.0, "vis": 14.9, "description": "Few clouds", "pod": "n", "lat": 24.8607, "lon": 67.0011}, {"city": "Karachi", "datetime": "2024-06-15:21", "timestamp_local": "2024-06-16T02:00:00", "temp": 87.4, "app_temp": 102.6, "rh": 77.0, "wind_spd": 6.9, "wind_gust_spd": 12.6, "precip": 0.001, "clouds": 50.0, "uv": 0.0, "solar_rad": 0.0, "pres": 1001.0, "vis": 14.9, "description": "Few clouds", "pod": "n", "lat": 24.8607, "lon": 67.0011}, {"city": "Karachi", "datetime": "2024-06-16:00", "timestamp_local": "2024-06-16T05:00:00", "temp": 87.1, "app_temp": 102.1, "rh": 78.0, "wind_spd": 6.9, "wind_gust_spd": 10.0, "precip": 0.001, "clouds": 46.0, "uv": 0.0, "solar_rad": 0.0, "pres": 1001.5, "vis": 14.9, "description": "Few clouds", "pod": "n", "lat": 24.8607, "lon": 67.0011}, {"city": "Karachi", "datetime": "2024-06-16:03", "timestamp_local": "2024-06-16T08:00:00", "temp": 88.9, "app_temp": 104.5, "rh": 73.0, "wind_spd": 8.1, "wind_gust_spd": 12.3, "precip": 0.0, "clouds": 49.0, "uv": 1.5, "solar_rad": 303.6186, "pres": 1003.0, "vis": 14.9, "description": "Few clouds", "pod": "d", "lat": 24.8607, "lon": 67.0011}, {"city": "Karachi", "datetime": "2024-06-16:06", "timestamp_local": "2024-06-16T11:00:00", "temp": 94.1, "app_temp": 110.5, "rh": 60.0, "wind_spd": 10.4, "wind_gust_spd": 13.8, "precip": 0.0, "clouds": 54.0, "uv": 9.8, "solar_rad": 886.73627, "pres": 1003.0, "vis": 14.9, "description": "Few clouds", "pod": "d", "lat": 24.8607, "lon": 67.0011}, {"city": "Karachi", "datetime": "2024-06-16:09", "timestamp_local": "2024-06-16T14:00:00", "temp": 96.8, "app_temp": 115.8, "rh": 57.0, "wind_spd": 12.7, "wind_gust_spd": 15.5, "precip": 0.0, "clouds": 42.0, "uv": 10.0, "solar_rad": 896.0877, "pres": 1001.5, "vis": 14.9, "description": "Few clouds", "pod": "d", "lat": 24.8607, "lon": 67.0011}, {"city": "Karachi", "datetime": "2024-06-16:12", "timestamp_local": "2024-06-16T17:00:00", "temp": 94.5, "app_temp": 111.5, "rh": 60.0, "wind_spd": 12.7, "wind_gust_spd": 14.2, "precip": 0.0, "clouds": 41.0, "uv": 3.0, "solar_rad": 419.22058, "pres": 1000.5, "vis": 14.9, "description": "Few clouds", "pod": "d", "lat": 24.8607, "lon": 67.0011}, {"city": "Karachi", "datetime": "2024-06-16:15", "timestamp_local": "2024-06-16T20:00:00", "temp": 89.2, "app_temp": 105.0, "rh": 72.0, "wind_spd": 9.2, "wind_gust_spd": 14.6, "precip": 0.0, "clouds": 54.0, "uv": 0.0, "solar_rad": 0.0, "pres": 1001.5, "vis": 14.9, "description": "Few clouds", "pod": "n", "lat": 24.8607, "lon": 67.0011}, {"city": "Karachi", "datetime": "2024-06-16:18", "timestamp_local": "2024-06-16T23:00:00", "temp": 88.2, "app_temp": 104.2, "rh": 76.0, "wind_spd": 9.2, "wind_gust_spd": 13.7, "precip": 0.0, "clouds": 52.0, "uv": 0.0, "solar_rad": 0.0, "pres": 1002.5, "vis": 14.9, "description": "Few clouds", "pod": "n", "lat": 24.8607, "lon": 67.0011}, {"city": "Karachi", "datetime": "2024-06-16:21", "timestamp_local": "2024-06-17T02:00:00", "temp": 87.6, "app_temp": 103.2, "rh": 77.0, "wind_spd": 9.2, "wind_gust_spd": 13.6, "precip": 0.002, "clouds": 53.0, "uv": 0.0, "solar_rad": 0.0, "pres": 1002.0, "vis": 14.9, "description": "Few clouds", "pod": "n", "lat": 24.8607, "lon": 67.0011}, {"city": "Karachi", "datetime": "2024-06-17:00", "timestamp_local": "2024-06-17T05:00:00", "temp": 87.3, "app_temp": 102.6, "rh": 78.0, "wind_spd": 8.1, "wind_gust_spd": 13.2, "precip": 0.0, "clouds": 51.0, "uv": 0.0, "solar_rad": 0.0, "pres": 1002.0, "vis": 14.9, "description": "Few clouds", "pod": "n", "lat": 24.8607, "lon": 67.0011}, {"city": "Karachi", "datetime": "2024-06-17:03", "timestamp_local": "2024-06-17T08:00:00", "temp": 89.2, "app_temp": 105.6, "rh": 73.0, "wind_spd": 8.1, "wind_gust_spd": 13.7, "precip": 0.0, "clouds": 55.0, "uv": 2.8, "solar_rad": 399.82104, "pres": 1003.0, "vis": 14.9, "description": "Few clouds", "pod": "d", "lat": 24.8607, "lon": 67.0011}, {"city": "Karachi", "datetime": "2024-06-17:06", "timestamp_local": "2024-06-17T11:00:00", "temp": 94.5, "app_temp": 111.5, "rh": 60.0, "wind_spd": 10.4, "wind_gust_spd": 15.2, "precip": 0.0, "clouds": 52.0, "uv": 9.8, "solar_rad": 890.68353, "pres": 1003.0, "vis": 14.9, "description": "Few clouds", "pod": "d", "lat": 24.8607, "lon": 67.0011}, {"city": "Karachi", "datetime": "2024-06-17:09", "timestamp_local": "2024-06-17T14:00:00", "temp": 97.2, "app_temp": 115.9, "rh": 56.0, "wind_spd": 12.7, "wind_gust_spd": 16.2, "precip": 0.0, "clouds": 49.0, "uv": 10.0, "solar_rad": 900.5279, "pres": 1002.0, "vis": 14.9, "description": "Few clouds", "pod": "d", "lat": 24.8607, "lon": 67.0011}, {"city": "Karachi", "datetime": "2024-06-17:12", "timestamp_local": "2024-06-17T17:00:00", "temp": 94.5, "app_temp": 111.5, "rh": 60.0, "wind_spd": 12.7, "wind_gust_spd": 16.9, "precip": 0.0, "clouds": 46.0, "uv": 1.6, "solar_rad": 317.25876, "pres": 1001.0, "vis": 14.9, "description": "Few clouds", "pod": "d", "lat": 24.8607, "lon": 67.0011}, {"city": "Karachi", "datetime": "2024-06-17:15", "timestamp_local": "2024-06-17T20:00:00", "temp": 89.6, "app_temp": 106.1, "rh": 72.0, "wind_spd": 10.4, "wind_gust_spd": 13.6, "precip": 0.0, "clouds": 57.0, "uv": 0.0, "solar_rad": 0.0, "pres": 1002.0, "vis": 14.9, "description": "Few clouds", "pod": "n", "lat": 24.8607, "lon": 67.0011}, {"city": "Karachi", "datetime": "2024-06-17:18", "timestamp_local": "2024-06-17T23:00:00", "temp": 88.7, "app_temp": 105.3, "rh": 75.0, "wind_spd": 10.4, "wind_gust_spd": 13.8, "precip": 0.0, "clouds": 55.0, "uv": 0.0, "solar_rad": 0.0, "pres": 1002.5, "vis": 14.9, "description": "Few clouds", "pod": "n", "lat": 24.8607, "lon": 67.0011}, {"city": "Karachi", "datetime": "2024-06-17:21", "timestamp_local": "2024-06-18T02:00:00", "temp": 87.6, "app_temp": 103.2, "rh": 77.0, "wind_spd": 9.2, "wind_gust_spd": 13.9, "precip": 0.0, "clouds": 54.0, "uv": 0.0, "solar_rad": 0.0, "pres": 1001.5, "vis": 14.9, "description": "Few clouds", "pod": "n", "lat": 24.8607, "lon": 67.0011}, {"city": "Karachi", "datetime": "2024-06-18:00", "timestamp_local": "2024-06-18T05:00:00", "temp": 87.3, "app_temp": 102.0, "rh": 77.0, "wind_spd": 9.2, "wind_gust_spd": 13.7, "precip": 0.0, "clouds": 53.0, "uv": 0.0, "solar_rad": 0.0, "pres": 1001.0, "vis": 14.9, "description": "Few clouds", "pod": "n", "lat": 24.8607, "lon": 67.0011}, {"city": "Karachi", "datetime": "2024-06-18:03", "timestamp_local": "2024-06-18T08:00:00", "temp": 89.2, "app_temp": 105.6, "rh": 73.0, "wind_spd": 9.2, "wind_gust_spd": 14.6, "precip": 0.0, "clouds": 58.0, "uv": 2.8, "solar_rad": 398.63034, "pres": 1002.0, "vis": 14.9, "description": "Scattered clouds", "pod": "d", "lat": 24.8607, "lon": 67.0011}, {"city": "Karachi", "datetime": "2024-06-18:06", "timestamp_local": "2024-06-18T11:00:00", "temp": 94.3, "app_temp": 111.8, "rh": 61.0, "wind_spd": 11.5, "wind_gust_spd": 16.4, "precip": 0.0, "clouds": 57.0, "uv": 9.8, "solar_rad": 887.1414, "pres": 1001.5, "vis": 14.9, "description": "Scattered clouds", "pod": "d", "lat": 24.8607, "lon": 67.0011}, {"city": "Karachi", "datetime": "2024-06-18:09", "timestamp_local": "2024-06-18T14:00:00", "temp": 96.1, "app_temp": 116.4, "rh": 60.0, "wind_spd": 13.8, "wind_gust_spd": 18.8, "precip": 0.0, "clouds": 52.0, "uv": 10.0, "solar_rad": 899.3462, "pres": 1000.0, "vis": 14.9, "description": "Few clouds", "pod": "d", "lat": 24.8607, "lon": 67.0011}, {"city": "Karachi", "datetime": "2024-06-18:12", "timestamp_local": "2024-06-18T17:00:00", "temp": 93.7, "app_temp": 112.7, "rh": 64.0, "wind_spd": 13.8, "wind_gust_spd": 17.7, "precip": 0.0, "clouds": 56.0, "uv": 3.0, "solar_rad": 421.23456, "pres": 998.5, "vis": 14.9, "description": "Few clouds", "pod": "d", "lat": 24.8607, "lon": 67.0011}, {"city": "Karachi", "datetime": "2024-06-18:15", "timestamp_local": "2024-06-18T20:00:00", "temp": 89.2, "app_temp": 107.0, "rh": 75.0, "wind_spd": 11.5, "wind_gust_spd": 15.3, "precip": 0.0, "clouds": 65.0, "uv": 0.0, "solar_rad": 0.0, "pres": 999.0, "vis": 14.9, "description": "Scattered clouds", "pod": "n", "lat": 24.8607, "lon": 67.0011}, {"city": "Karachi", "datetime": "2024-06-18:18", "timestamp_local": "2024-06-18T23:00:00", "temp": 88.9, "app_temp": 107.2, "rh": 77.0, "wind_spd": 10.4, "wind_gust_spd": 15.5, "precip": 0.0, "clouds": 62.0, "uv": 0.0, "solar_rad": 0.0, "pres": 1000.0, "vis": 14.9, "description": "Scattered clouds", "pod": "n", "lat": 24.8607, "lon": 67.0011}, {"city": "Karachi", "datetime": "2024-06-18:21", "timestamp_local": "2024-06-19T02:00:00", "temp": 87.8, "app_temp": 104.9, "rh": 79.0, "wind_spd": 10.4, "wind_gust_spd": 16.0, "precip": 0.007, "clouds": 59.0, "uv": 0.0, "solar_rad": 0.0, "pres": 998.0, "vis": 14.9, "description": "Scattered clouds", "pod": "n", "lat": 24.8607, "lon": 67.0011}, {"city": "Karachi", "datetime": "2024-06-19:00", "timestamp_local": "2024-06-19T05:00:00", "temp": 87.4, "app_temp": 104.4, "rh": 80.0, "wind_spd": 9.2, "wind_gust_spd": 16.0, "precip": 0.0, "clouds": 57.0, "uv": 0.0, "solar_rad": 0.0, "pres": 997.5, "vis": 14.9, "description": "Scattered clouds", "pod": "n", "lat": 24.8607, "lon": 67.0011}, {"city": "Karachi", "datetime": "2024-06-19:03", "timestamp_local": "2024-06-19T08:00:00", "temp": 89.2, "app_temp": 106.3, "rh": 74.0, "wind_spd": 10.4, "wind_gust_spd": 16.0, "precip": 0.0, "clouds": 66.0, "uv": 2.8, "solar_rad": 398.08673, "pres": 998.0, "vis": 14.9, "description": "Scattered clouds", "pod": "d", "lat": 24.8607, "lon": 67.0011}, {"city": "Karachi", "datetime": "2024-06-19:06", "timestamp_local": "2024-06-19T11:00:00", "temp": 93.6, "app_temp": 113.9, "rh": 66.0, "wind_spd": 12.7, "wind_gust_spd": 17.8, "precip": 0.0, "clouds": 61.0, "uv": 9.8, "solar_rad": 887.36743, "pres": 998.0, "vis": 14.9, "description": "Scattered clouds", "pod": "d", "lat": 24.8607, "lon": 67.0011}, {"city": "Karachi", "datetime": "2024-06-19:09", "timestamp_local": "2024-06-19T14:00:00", "temp": 95.4, "app_temp": 116.9, "rh": 63.0, "wind_spd": 15.0, "wind_gust_spd": 16.6, "precip": 0.0, "clouds": 54.0, "uv": 10.0, "solar_rad": 914.1799, "pres": 986.5, "vis": 14.9, "description": "Few clouds", "pod": "d", "lat": 24.8607, "lon": 67.0011}, {"city": "Karachi", "datetime": "2024-06-19:12", "timestamp_local": "2024-06-19T17:00:00", "temp": 92.8, "app_temp": 114.1, "rh": 69.0, "wind_spd": 15.0, "wind_gust_spd": 18.1, "precip": 0.0, "clouds": 53.0, "uv": 2.9, "solar_rad": 431.97076, "pres": 985.0, "vis": 14.9, "description": "Few clouds", "pod": "d", "lat": 24.8607, "lon": 67.0011}, {"city": "Karachi", "datetime": "2024-06-19:15", "timestamp_local": "2024-06-19T20:00:00", "temp": 88.5, "app_temp": 106.7, "rh": 78.0, "wind_spd": 13.8, "wind_gust_spd": 19.2, "precip": 0.0, "clouds": 64.0, "uv": 0.0, "solar_rad": 0.0, "pres": 986.5, "vis": 14.9, "description": "Scattered clouds", "pod": "n", "lat": 24.8607, "lon": 67.0011}, {"city": "Peshawar", "datetime": "2024-06-14:18", "timestamp_local": "2024-06-14T23:00:00", "temp": 88.0, "app_temp": 91.4, "rh": 51.0, "wind_spd": 1.3, "wind_gust_spd": 3.5, "precip": 0.0, "clouds": 0.0, "uv": 0.0, "solar_rad": 0.0, "pres": 962.5, "vis": 14.9, "description": "Few clouds", "pod": "n", "lat": 34.0151, "lon": 71.5249}, {"city": "Peshawar", "datetime": "2024-06-14:21", "timestamp_local": "2024-06-15T02:00:00", "temp": 82.5, "app_temp": 85.8, "rh": 63.0, "wind_spd": 2.5, "wind_gust_spd": 4.7, "precip": 0.0, "clouds": 0.0, "uv": 0.0, "solar_rad": 0.0, "pres": 962.5, "vis": 14.9, "description": "Clear Sky", "pod": "n", "lat": 34.0151, "lon": 71.5249}, {"city": "Peshawar", "datetime": "2024-06-15:00", "timestamp_local": "2024-06-15T05:00:00", "temp": 80.3, "app_temp": 82.9, "rh": 66.0, "wind_spd": 2.0, "wind_gust_spd": 3.9, "precip": 0.0, "clouds": 0.0, "uv": 0.0, "solar_rad": 0.0, "pres": 963.0, "vis": 14.9, "description": "Clear Sky", "pod": "n", "lat": 34.0151, "lon": 71.5249}, {"city": "Peshawar", "datetime": "2024-06-15:03", "timestamp_local": "2024-06-15T08:00:00", "temp": 89.9, "app_temp": 93.2, "rh": 47.0, "wind_spd": 1.8, "wind_gust_spd": 4.3, "precip": 0.0, "clouds": 0.0, "uv": 3.5, "solar_rad": 504.1578, "pres": 965.0, "vis": 14.9, "description": "Clear Sky", "pod": "d", "lat": 34.0151, "lon": 71.5249}, {"city": "Peshawar", "datetime": "2024-06-15:06", "timestamp_local": "2024-06-15T11:00:00", "temp": 101.4, "app_temp": 101.7, "rh": 25.0, "wind_spd": 3.2, "wind_gust_spd": 8.5, "precip": 0.0, "clouds": 0.0, "uv": 10.0, "solar_rad": 944.09534, "pres": 964.5, "vis": 14.9, "description": "Few clouds", "pod": "d", "lat": 34.0151, "lon": 71.5249}, {"city": "Peshawar", "datetime": "2024-06-15:09", "timestamp_local": "2024-06-15T14:00:00", "temp": 109.6, "app_temp": 109.0, "rh": 17.0, "wind_spd": 1.7, "wind_gust_spd": 6.9, "precip": 0.0, "clouds": 31.0, "uv": 7.1, "solar_rad": 886.3717, "pres": 961.5, "vis": 14.9, "description": "Overcast clouds", "pod": "d", "lat": 34.0151, "lon": 71.5249}, {"city": "Peshawar", "datetime": "2024-06-15:12", "timestamp_local": "2024-06-15T17:00:00", "temp": 107.7, "app_temp": 106.9, "rh": 18.0, "wind_spd": 8.1, "wind_gust_spd": 16.6, "precip": 0.0, "clouds": 40.0, "uv": 1.9, "solar_rad": 392.2878, "pres": 960.5, "vis": 14.9, "description": "Overcast clouds", "pod": "d", "lat": 34.0151, "lon": 71.5249}, {"city": "Peshawar", "datetime": "2024-06-15:15", "timestamp_local": "2024-06-15T20:00:00", "temp": 98.2, "app_temp": 99.8, "rh": 31.0, "wind_spd": 2.6, "wind_gust_spd": 4.3, "precip": 0.0, "clouds": 0.0, "uv": 0.0, "solar_rad": 0.0, "pres": 961.0, "vis": 14.9, "description": "Scattered clouds", "pod": "n", "lat": 34.0151, "lon": 71.5249}, {"city": "Peshawar", "datetime": "2024-06-15:18", "timestamp_local": "2024-06-15T23:00:00", "temp": 88.6, "app_temp": 91.3, "rh": 48.0, "wind_spd": 1.8, "wind_gust_spd": 5.0, "precip": 0.0, "clouds": 0.0, "uv": 0.0, "solar_rad": 0.0, "pres": 961.5, "vis": 14.9, "description": "Clear Sky", "pod": "n", "lat": 34.0151, "lon": 71.5249}, {"city": "Peshawar", "datetime": "2024-06-15:21", "timestamp_local": "2024-06-16T02:00:00", "temp": 84.6, "app_temp": 87.4, "rh": 56.0, "wind_spd": 1.9, "wind_gust_spd": 3.7, "precip": 0.0, "clouds": 0.0, "uv": 0.0, "solar_rad": 0.0, "pres": 962.0, "vis": 14.9, "description": "Clear Sky", "pod": "n", "lat": 34.0151, "lon": 71.5249}, {"city": "Peshawar", "datetime": "2024-06-16:00", "timestamp_local": "2024-06-16T05:00:00", "temp": 83.1, "app_temp": 86.1, "rh": 60.0, "wind_spd": 1.6, "wind_gust_spd": 2.4, "precip": 0.0, "clouds": 0.0, "uv": 0.0, "solar_rad": 0.0, "pres": 963.5, "vis": 14.9, "description": "Clear Sky", "pod": "n", "lat": 34.0151, "lon": 71.5249}, {"city": "Peshawar", "datetime": "2024-06-16:03", "timestamp_local": "2024-06-16T08:00:00", "temp": 90.8, "app_temp": 94.8, "rh": 47.0, "wind_spd": 0.9, "wind_gust_spd": 3.6, "precip": 0.0, "clouds": 0.0, "uv": 3.5, "solar_rad": 502.77975, "pres": 965.0, "vis": 14.9, "description": "Clear Sky", "pod": "d", "lat": 34.0151, "lon": 71.5249}, {"city": "Peshawar", "datetime": "2024-06-16:06", "timestamp_local": "2024-06-16T11:00:00", "temp": 104.6, "app_temp": 104.9, "rh": 22.0, "wind_spd": 2.0, "wind_gust_spd": 6.3, "precip": 0.0, "clouds": 0.0, "uv": 10.0, "solar_rad": 944.6708, "pres": 964.5, "vis": 14.9, "description": "Clear Sky", "pod": "d", "lat": 34.0151, "lon": 71.5249}, {"city": "Peshawar", "datetime": "2024-06-16:09", "timestamp_local": "2024-06-16T14:00:00", "temp": 112.5, "app_temp": 113.2, "rh": 17.0, "wind_spd": 0.8, "wind_gust_spd": 5.6, "precip": 0.0, "clouds": 0.0, "uv": 9.1, "solar_rad": 901.37494, "pres": 961.5, "vis": 14.9, "description": "Clear Sky", "pod": "d", "lat": 34.0151, "lon": 71.5249}, {"city": "Peshawar", "datetime": "2024-06-16:12", "timestamp_local": "2024-06-16T17:00:00", "temp": 112.2, "app_temp": 111.8, "rh": 16.0, "wind_spd": 1.8, "wind_gust_spd": 4.9, "precip": 0.0, "clouds": 0.0, "uv": 2.7, "solar_rad": 409.8557, "pres": 959.0, "vis": 14.9, "description": "Few clouds", "pod": "d", "lat": 34.0151, "lon": 71.5249}, {"city": "Peshawar", "datetime": "2024-06-16:15", "timestamp_local": "2024-06-16T20:00:00", "temp": 96.2, "app_temp": 99.1, "rh": 36.0, "wind_spd": 5.1, "wind_gust_spd": 19.6, "precip": 0.002, "clouds": 73.0, "uv": 0.0, "solar_rad": 0.0, "pres": 961.0, "vis": 14.9, "description": "Overcast clouds", "pod": "n", "lat": 34.0151, "lon": 71.5249}, {"city": "Peshawar", "datetime": "2024-06-16:18", "timestamp_local": "2024-06-16T23:00:00", "temp": 88.1, "app_temp": 90.2, "rh": 47.0, "wind_spd": 3.5, "wind_gust_spd": 6.6, "precip": 0.0, "clouds": 0.0, "uv": 0.0, "solar_rad": 0.0, "pres": 962.5, "vis": 14.9, "description": "Clear Sky", "pod": "n", "lat": 34.0151, "lon": 71.5249}, {"city": "Peshawar", "datetime": "2024-06-16:21", "timestamp_local": "2024-06-17T02:00:00", "temp": 83.6, "app_temp": 84.4, "rh": 49.0, "wind_spd": 3.1, "wind_gust_spd": 6.0, "precip": 0.0, "clouds": 0.0, "uv": 0.0, "solar_rad": 0.0, "pres": 962.0, "vis": 14.9, "description": "Clear Sky", "pod": "n", "lat": 34.0151, "lon": 71.5249}, {"city": "Peshawar", "datetime": "2024-06-17:00", "timestamp_local": "2024-06-17T05:00:00", "temp": 80.5, "app_temp": 81.9, "rh": 56.0, "wind_spd": 1.8, "wind_gust_spd": 4.9, "precip": 0.0, "clouds": 0.0, "uv": 0.0, "solar_rad": 0.0, "pres": 962.5, "vis": 14.9, "description": "Few clouds", "pod": "n", "lat": 34.0151, "lon": 71.5249}, {"city": "Peshawar", "datetime": "2024-06-17:03", "timestamp_local": "2024-06-17T08:00:00", "temp": 91.6, "app_temp": 94.7, "rh": 44.0, "wind_spd": 1.0, "wind_gust_spd": 3.1, "precip": 0.0, "clouds": 0.0, "uv": 3.5, "solar_rad": 503.58194, "pres": 964.0, "vis": 14.9, "description": "Clear Sky", "pod": "d", "lat": 34.0151, "lon": 71.5249}, {"city": "Peshawar", "datetime": "2024-06-17:06", "timestamp_local": "2024-06-17T11:00:00", "temp": 107.0, "app_temp": 105.3, "rh": 17.0, "wind_spd": 2.9, "wind_gust_spd": 7.8, "precip": 0.0, "clouds": 0.0, "uv": 10.0, "solar_rad": 951.2431, "pres": 963.5, "vis": 14.9, "description": "Clear Sky", "pod": "d", "lat": 34.0151, "lon": 71.5249}, {"city": "Peshawar", "datetime": "2024-06-17:09", "timestamp_local": "2024-06-17T14:00:00", "temp": 109.5, "app_temp": 108.8, "rh": 17.0, "wind_spd": 12.5, "wind_gust_spd": 25.3, "precip": 0.0, "clouds": 0.0, "uv": 9.1, "solar_rad": 903.09235, "pres": 962.5, "vis": 14.9, "description": "Clear Sky", "pod": "d", "lat": 34.0151, "lon": 71.5249}, {"city": "Peshawar", "datetime": "2024-06-17:12", "timestamp_local": "2024-06-17T17:00:00", "temp": 109.1, "app_temp": 108.1, "rh": 17.0, "wind_spd": 9.0, "wind_gust_spd": 20.9, "precip": 0.0, "clouds": 0.0, "uv": 2.7, "solar_rad": 411.46945, "pres": 960.0, "vis": 14.9, "description": "Few clouds", "pod": "d", "lat": 34.0151, "lon": 71.5249}, {"city": "Peshawar", "datetime": "2024-06-17:15", "timestamp_local": "2024-06-17T20:00:00", "temp": 99.5, "app_temp": 98.9, "rh": 25.0, "wind_spd": 3.7, "wind_gust_spd": 11.9, "precip": 0.0, "clouds": 38.0, "uv": 0.0, "solar_rad": 0.0, "pres": 961.0, "vis": 14.9, "description": "Overcast clouds", "pod": "n", "lat": 34.0151, "lon": 71.5249}, {"city": "Peshawar", "datetime": "2024-06-17:18", "timestamp_local": "2024-06-17T23:00:00", "temp": 91.9, "app_temp": 93.2, "rh": 39.0, "wind_spd": 2.6, "wind_gust_spd": 4.0, "precip": 0.0, "clouds": 0.0, "uv": 0.0, "solar_rad": 0.0, "pres": 962.0, "vis": 14.9, "description": "Clear Sky", "pod": "n", "lat": 34.0151, "lon": 71.5249}, {"city": "Peshawar", "datetime": "2024-06-17:21", "timestamp_local": "2024-06-18T02:00:00", "temp": 86.7, "app_temp": 88.9, "rh": 50.0, "wind_spd": 1.5, "wind_gust_spd": 5.1, "precip": 0.0, "clouds": 0.0, "uv": 0.0, "solar_rad": 0.0, "pres": 961.5, "vis": 14.9, "description": "Scattered clouds", "pod": "n", "lat": 34.0151, "lon": 71.5249}, {"city": "Peshawar", "datetime": "2024-06-18:00", "timestamp_local": "2024-06-18T05:00:00", "temp": 83.6, "app_temp": 90.4, "rh": 73.0, "wind_spd": 2.0, "wind_gust_spd": 3.4, "precip": 0.0, "clouds": 0.0, "uv": 0.0, "solar_rad": 0.0, "pres": 963.0, "vis": 14.9, "description": "Few clouds", "pod": "n", "lat": 34.0151, "lon": 71.5249}, {"city": "Peshawar", "datetime": "2024-06-18:03", "timestamp_local": "2024-06-18T08:00:00", "temp": 91.0, "app_temp": 99.2, "rh": 55.0, "wind_spd": 3.0, "wind_gust_spd": 6.4, "precip": 0.0, "clouds": 0.0, "uv": 3.5, "solar_rad": 496.5909, "pres": 964.0, "vis": 14.9, "description": "Clear Sky", "pod": "d", "lat": 34.0151, "lon": 71.5249}, {"city": "Peshawar", "datetime": "2024-06-18:06", "timestamp_local": "2024-06-18T11:00:00", "temp": 103.6, "app_temp": 104.6, "rh": 24.0, "wind_spd": 2.6, "wind_gust_spd": 7.3, "precip": 0.0, "clouds": 0.0, "uv": 10.0, "solar_rad": 941.6629, "pres": 962.5, "vis": 14.9, "description": "Few clouds", "pod": "d", "lat": 34.0151, "lon": 71.5249}, {"city": "Peshawar", "datetime": "2024-06-18:09", "timestamp_local": "2024-06-18T14:00:00", "temp": 112.3, "app_temp": 110.2, "rh": 14.0, "wind_spd": 1.7, "wind_gust_spd": 9.2, "precip": 0.0, "clouds": 0.0, "uv": 9.1, "solar_rad": 907.3713, "pres": 959.0, "vis": 14.9, "description": "Clear Sky", "pod": "d", "lat": 34.0151, "lon": 71.5249}, {"city": "Peshawar", "datetime": "2024-06-18:12", "timestamp_local": "2024-06-18T17:00:00", "temp": 111.0, "app_temp": 110.1, "rh": 16.0, "wind_spd": 8.6, "wind_gust_spd": 17.3, "precip": 0.0, "clouds": 46.0, "uv": 1.8, "solar_rad": 384.85114, "pres": 956.5, "vis": 14.9, "description": "Overcast clouds", "pod": "d", "lat": 34.0151, "lon": 71.5249}, {"city": "Peshawar", "datetime": "2024-06-18:15", "timestamp_local": "2024-06-18T20:00:00", "temp": 99.3, "app_temp": 99.1, "rh": 26.0, "wind_spd": 4.7, "wind_gust_spd": 14.2, "precip": 0.0, "clouds": 0.0, "uv": 0.0, "solar_rad": 0.0, "pres": 956.5, "vis": 14.9, "description": "Clear Sky", "pod": "n", "lat": 34.0151, "lon": 71.5249}, {"city": "Peshawar", "datetime": "2024-06-18:18", "timestamp_local": "2024-06-18T23:00:00", "temp": 90.4, "app_temp": 95.3, "rh": 50.0, "wind_spd": 0.6, "wind_gust_spd": 2.8, "precip": 0.001, "clouds": 0.0, "uv": 0.0, "solar_rad": 0.0, "pres": 957.5, "vis": 14.9, "description": "Clear Sky", "pod": "n", "lat": 34.0151, "lon": 71.5249}, {"city": "Peshawar", "datetime": "2024-06-18:21", "timestamp_local": "2024-06-19T02:00:00", "temp": 85.2, "app_temp": 86.0, "rh": 47.0, "wind_spd": 2.7, "wind_gust_spd": 4.9, "precip": 0.0, "clouds": 0.0, "uv": 0.0, "solar_rad": 0.0, "pres": 958.0, "vis": 14.9, "description": "Scattered clouds", "pod": "n", "lat": 34.0151, "lon": 71.5249}, {"city": "Peshawar", "datetime": "2024-06-19:00", "timestamp_local": "2024-06-19T05:00:00", "temp": 83.2, "app_temp": 83.6, "rh": 47.0, "wind_spd": 4.4, "wind_gust_spd": 7.4, "precip": 0.0, "clouds": 0.0, "uv": 0.0, "solar_rad": 0.0, "pres": 959.0, "vis": 14.9, "description": "Few clouds", "pod": "n", "lat": 34.0151, "lon": 71.5249}, {"city": "Peshawar", "datetime": "2024-06-19:03", "timestamp_local": "2024-06-19T08:00:00", "temp": 91.5, "app_temp": 93.8, "rh": 42.0, "wind_spd": 1.6, "wind_gust_spd": 3.6, "precip": 0.0, "clouds": 0.0, "uv": 3.5, "solar_rad": 503.90335, "pres": 960.5, "vis": 14.9, "description": "Scattered clouds", "pod": "d", "lat": 34.0151, "lon": 71.5249}, {"city": "Peshawar", "datetime": "2024-06-19:06", "timestamp_local": "2024-06-19T11:00:00", "temp": 99.5, "app_temp": 98.9, "rh": 25.0, "wind_spd": 5.6, "wind_gust_spd": 17.5, "precip": 0.007, "clouds": 34.0, "uv": 7.7, "solar_rad": 922.25574, "pres": 960.5, "vis": 14.6, "description": "Light shower rain", "pod": "d", "lat": 34.0151, "lon": 71.5249}, {"city": "Peshawar", "datetime": "2024-06-19:09", "timestamp_local": "2024-06-19T14:00:00", "temp": 109.5, "app_temp": 103.5, "rh": 9.0, "wind_spd": 6.4, "wind_gust_spd": 7.7, "precip": 0.0, "clouds": 20.0, "uv": 7.9, "solar_rad": 933.1327, "pres": 947.0, "vis": 14.9, "description": "Few clouds", "pod": "d", "lat": 34.0151, "lon": 71.5249}, {"city": "Peshawar", "datetime": "2024-06-19:12", "timestamp_local": "2024-06-19T17:00:00", "temp": 103.3, "app_temp": 99.6, "rh": 15.0, "wind_spd": 21.3, "wind_gust_spd": 24.4, "precip": 0.001, "clouds": 100.0, "uv": 0.8, "solar_rad": 135.8141, "pres": 946.0, "vis": 14.9, "description": "Overcast clouds", "pod": "d", "lat": 34.0151, "lon": 71.5249}, {"city": "Peshawar", "datetime": "2024-06-19:15", "timestamp_local": "2024-06-19T20:00:00", "temp": 93.5, "app_temp": 90.4, "rh": 23.0, "wind_spd": 10.6, "wind_gust_spd": 14.1, "precip": 0.0, "clouds": 0.0, "uv": 0.0, "solar_rad": 0.0, "pres": 946.0, "vis": 14.9, "description": "Clear Sky", "pod": "n", "lat": 34.0151, "lon": 71.5249}, {"city": "Lahore", "datetime": "2024-06-14:18", "timestamp_local": "2024-06-14T23:00:00", "temp": 95.4, "app_temp": 98.1, "rh": 37.0, "wind_spd": 2.3, "wind_gust_spd": 4.7, "precip": 0.0, "clouds": 9.0, "uv": 0.0, "solar_rad": 0.0, "pres": 973.0, "vis": 14.9, "description": "Clear Sky", "pod": "n", "lat": 31.5204, "lon": 74.3587}, {"city": "Lahore", "datetime": "2024-06-14:21", "timestamp_local": "2024-06-15T02:00:00", "temp": 91.2, "app_temp": 93.3, "rh": 42.0, "wind_spd": 1.1, "wind_gust_spd": 3.4, "precip": 0.0, "clouds": 12.0, "uv": 0.0, "solar_rad": 0.0, "pres": 972.5, "vis": 14.9, "description": "Clear Sky", "pod": "n", "lat": 31.5204, "lon": 74.3587}, {"city": "Lahore", "datetime": "2024-06-15:00", "timestamp_local": "2024-06-15T05:00:00", "temp": 88.5, "app_temp": 90.8, "rh": 47.0, "wind_spd": 1.1, "wind_gust_spd": 1.3, "precip": 0.0, "clouds": 17.0, "uv": 0.0, "solar_rad": 1.6651442, "pres": 973.0, "vis": 14.9, "description": "Clear Sky", "pod": "n", "lat": 31.5204, "lon": 74.3587}, {"city": "Lahore", "datetime": "2024-06-15:03", "timestamp_local": "2024-06-15T08:00:00", "temp": 93.2, "app_temp": 95.8, "rh": 40.0, "wind_spd": 2.3, "wind_gust_spd": 10.9, "precip": 0.0, "clouds": 13.0, "uv": 3.8, "solar_rad": 533.984, "pres": 975.0, "vis": 14.9, "description": "Clear Sky", "pod": "d", "lat": 31.5204, "lon": 74.3587}, {"city": "Lahore", "datetime": "2024-06-15:06", "timestamp_local": "2024-06-15T11:00:00", "temp": 102.6, "app_temp": 106.2, "rh": 29.0, "wind_spd": 3.4, "wind_gust_spd": 19.6, "precip": 0.0, "clouds": 2.0, "uv": 10.5, "solar_rad": 954.15784, "pres": 974.5, "vis": 14.9, "description": "Clear Sky", "pod": "d", "lat": 31.5204, "lon": 74.3587}, {"city": "Lahore", "datetime": "2024-06-15:09", "timestamp_local": "2024-06-15T14:00:00", "temp": 107.6, "app_temp": 111.4, "rh": 24.0, "wind_spd": 4.6, "wind_gust_spd": 13.6, "precip": 0.0, "clouds": 7.0, "uv": 8.8, "solar_rad": 885.2222, "pres": 972.5, "vis": 14.9, "description": "Clear Sky", "pod": "d", "lat": 31.5204, "lon": 74.3587}, {"city": "Lahore", "datetime": "2024-06-15:12", "timestamp_local": "2024-06-15T17:00:00", "temp": 107.6, "app_temp": 111.4, "rh": 24.0, "wind_spd": 4.6, "wind_gust_spd": 27.3, "precip": 0.0, "clouds": 6.0, "uv": 2.4, "solar_rad": 357.1617, "pres": 972.0, "vis": 14.9, "description": "Clear Sky", "pod": "d", "lat": 31.5204, "lon": 74.3587}, {"city": "Lahore", "datetime": "2024-06-15:15", "timestamp_local": "2024-06-15T20:00:00", "temp": 101.7, "app_temp": 105.2, "rh": 30.0, "wind_spd": 2.3, "wind_gust_spd": 14.0, "precip": 0.0, "clouds": 4.0, "uv": 0.0, "solar_rad": 0.0, "pres": 972.0, "vis": 14.9, "description": "Clear Sky", "pod": "n", "lat": 31.5204, "lon": 74.3587}, {"city": "Lahore", "datetime": "2024-06-15:18", "timestamp_local": "2024-06-15T23:00:00", "temp": 97.0, "app_temp": 100.4, "rh": 36.0, "wind_spd": 2.3, "wind_gust_spd": 8.5, "precip": 0.0, "clouds": 2.0, "uv": 0.0, "solar_rad": 0.0, "pres": 972.5, "vis": 14.9, "description": "Clear Sky", "pod": "n", "lat": 31.5204, "lon": 74.3587}, {"city": "Lahore", "datetime": "2024-06-15:21", "timestamp_local": "2024-06-16T02:00:00", "temp": 93.4, "app_temp": 96.6, "rh": 41.0, "wind_spd": 2.3, "wind_gust_spd": 6.2, "precip": 0.0, "clouds": 5.0, "uv": 0.0, "solar_rad": 0.0, "pres": 972.5, "vis": 14.9, "description": "Clear Sky", "pod": "n", "lat": 31.5204, "lon": 74.3587}, {"city": "Lahore", "datetime": "2024-06-16:00", "timestamp_local": "2024-06-16T05:00:00", "temp": 91.4, "app_temp": 94.5, "rh": 44.0, "wind_spd": 1.1, "wind_gust_spd": 7.0, "precip": 0.0, "clouds": 9.0, "uv": 0.0, "solar_rad": 1.4780939, "pres": 974.0, "vis": 14.9, "description": "Clear Sky", "pod": "n", "lat": 31.5204, "lon": 74.3587}, {"city": "Lahore", "datetime": "2024-06-16:03", "timestamp_local": "2024-06-16T08:00:00", "temp": 95.4, "app_temp": 99.7, "rh": 40.0, "wind_spd": 2.3, "wind_gust_spd": 9.6, "precip": 0.0, "clouds": 7.0, "uv": 3.8, "solar_rad": 531.0878, "pres": 975.5, "vis": 14.9, "description": "Clear Sky", "pod": "d", "lat": 31.5204, "lon": 74.3587}, {"city": "Lahore", "datetime": "2024-06-16:06", "timestamp_local": "2024-06-16T11:00:00", "temp": 103.8, "app_temp": 109.3, "rh": 30.0, "wind_spd": 3.4, "wind_gust_spd": 19.6, "precip": 0.0, "clouds": 3.0, "uv": 10.5, "solar_rad": 950.0051, "pres": 975.0, "vis": 14.9, "description": "Clear Sky", "pod": "d", "lat": 31.5204, "lon": 74.3587}, {"city": "Lahore", "datetime": "2024-06-16:09", "timestamp_local": "2024-06-16T14:00:00", "temp": 108.9, "app_temp": 113.7, "rh": 24.0, "wind_spd": 5.7, "wind_gust_spd": 18.2, "precip": 0.0, "clouds": 5.0, "uv": 5.6, "solar_rad": 786.2565, "pres": 972.5, "vis": 14.9, "description": "Clear Sky", "pod": "d", "lat": 31.5204, "lon": 74.3587}, {"city": "Lahore", "datetime": "2024-06-16:12", "timestamp_local": "2024-06-16T17:00:00", "temp": 108.3, "app_temp": 112.7, "rh": 24.0, "wind_spd": 5.7, "wind_gust_spd": 18.4, "precip": 0.0, "clouds": 10.0, "uv": 2.4, "solar_rad": 362.1261, "pres": 971.0, "vis": 14.9, "description": "Clear Sky", "pod": "d", "lat": 31.5204, "lon": 74.3587}, {"city": "Lahore", "datetime": "2024-06-16:15", "timestamp_local": "2024-06-16T20:00:00", "temp": 102.4, "app_temp": 107.3, "rh": 31.0, "wind_spd": 2.3, "wind_gust_spd": 7.5, "precip": 0.0, "clouds": 4.0, "uv": 0.0, "solar_rad": 0.0, "pres": 971.5, "vis": 14.9, "description": "Clear Sky", "pod": "n", "lat": 31.5204, "lon": 74.3587}, {"city": "Lahore", "datetime": "2024-06-16:18", "timestamp_local": "2024-06-16T23:00:00", "temp": 97.5, "app_temp": 101.4, "rh": 36.0, "wind_spd": 4.6, "wind_gust_spd": 7.7, "precip": 0.0, "clouds": 6.0, "uv": 0.0, "solar_rad": 0.0, "pres": 972.0, "vis": 14.9, "description": "Clear Sky", "pod": "n", "lat": 31.5204, "lon": 74.3587}, {"city": "Lahore", "datetime": "2024-06-16:21", "timestamp_local": "2024-06-17T02:00:00", "temp": 94.3, "app_temp": 98.2, "rh": 41.0, "wind_spd": 2.3, "wind_gust_spd": 12.1, "precip": 0.0, "clouds": 12.0, "uv": 0.0, "solar_rad": 0.0, "pres": 972.0, "vis": 14.9, "description": "Clear Sky", "pod": "n", "lat": 31.5204, "lon": 74.3587}, {"city": "Lahore", "datetime": "2024-06-17:00", "timestamp_local": "2024-06-17T05:00:00", "temp": 91.8, "app_temp": 96.0, "rh": 46.0, "wind_spd": 1.1, "wind_gust_spd": 12.9, "precip": 0.0, "clouds": 15.0, "uv": 0.0, "solar_rad": 1.2672932, "pres": 973.5, "vis": 14.9, "description": "Clear Sky", "pod": "n", "lat": 31.5204, "lon": 74.3587}, {"city": "Lahore", "datetime": "2024-06-17:03", "timestamp_local": "2024-06-17T08:00:00", "temp": 95.7, "app_temp": 101.5, "rh": 42.0, "wind_spd": 2.3, "wind_gust_spd": 18.1, "precip": 0.0, "clouds": 17.0, "uv": 3.8, "solar_rad": 535.02234, "pres": 975.0, "vis": 14.9, "description": "Clear Sky", "pod": "d", "lat": 31.5204, "lon": 74.3587}, {"city": "Lahore", "datetime": "2024-06-17:06", "timestamp_local": "2024-06-17T11:00:00", "temp": 102.9, "app_temp": 109.9, "rh": 33.0, "wind_spd": 3.4, "wind_gust_spd": 20.4, "precip": 0.0, "clouds": 8.0, "uv": 10.5, "solar_rad": 952.5165, "pres": 974.0, "vis": 14.9, "description": "Clear Sky", "pod": "d", "lat": 31.5204, "lon": 74.3587}, {"city": "Lahore", "datetime": "2024-06-17:09", "timestamp_local": "2024-06-17T14:00:00", "temp": 107.4, "app_temp": 113.7, "rh": 27.0, "wind_spd": 5.7, "wind_gust_spd": 17.0, "precip": 0.0, "clouds": 7.0, "uv": 8.8, "solar_rad": 881.0168, "pres": 972.0, "vis": 14.9, "description": "Clear Sky", "pod": "d", "lat": 31.5204, "lon": 74.3587}, {"city": "Lahore", "datetime": "2024-06-17:12", "timestamp_local": "2024-06-17T17:00:00", "temp": 107.4, "app_temp": 112.8, "rh": 26.0, "wind_spd": 5.7, "wind_gust_spd": 16.4, "precip": 0.0, "clouds": 8.0, "uv": 2.4, "solar_rad": 363.54736, "pres": 970.0, "vis": 14.9, "description": "Clear Sky", "pod": "d", "lat": 31.5204, "lon": 74.3587}, {"city": "Lahore", "datetime": "2024-06-17:15", "timestamp_local": "2024-06-17T20:00:00", "temp": 101.3, "app_temp": 106.6, "rh": 33.0, "wind_spd": 3.4, "wind_gust_spd": 6.0, "precip": 0.0, "clouds": 11.0, "uv": 0.0, "solar_rad": 0.0, "pres": 971.0, "vis": 14.9, "description": "Few clouds", "pod": "n", "lat": 31.5204, "lon": 74.3587}, {"city": "Lahore", "datetime": "2024-06-17:18", "timestamp_local": "2024-06-17T23:00:00", "temp": 97.0, "app_temp": 102.2, "rh": 39.0, "wind_spd": 4.6, "wind_gust_spd": 4.7, "precip": 0.0, "clouds": 11.0, "uv": 0.0, "solar_rad": 0.0, "pres": 972.0, "vis": 14.9, "description": "Clear Sky", "pod": "n", "lat": 31.5204, "lon": 74.3587}, {"city": "Lahore", "datetime": "2024-06-17:21", "timestamp_local": "2024-06-18T02:00:00", "temp": 93.0, "app_temp": 97.4, "rh": 44.0, "wind_spd": 2.3, "wind_gust_spd": 9.4, "precip": 0.0, "clouds": 13.0, "uv": 0.0, "solar_rad": 0.0, "pres": 971.5, "vis": 14.9, "description": "Clear Sky", "pod": "n", "lat": 31.5204, "lon": 74.3587}, {"city": "Lahore", "datetime": "2024-06-18:00", "timestamp_local": "2024-06-18T05:00:00", "temp": 91.0, "app_temp": 96.1, "rh": 49.0, "wind_spd": 1.1, "wind_gust_spd": 9.2, "precip": 0.0, "clouds": 17.0, "uv": 0.0, "solar_rad": 1.020515, "pres": 972.5, "vis": 14.9, "description": "Clear Sky", "pod": "n", "lat": 31.5204, "lon": 74.3587}, {"city": "Lahore", "datetime": "2024-06-18:03", "timestamp_local": "2024-06-18T08:00:00", "temp": 94.8, "app_temp": 100.9, "rh": 44.0, "wind_spd": 1.1, "wind_gust_spd": 15.6, "precip": 0.0, "clouds": 16.0, "uv": 3.8, "solar_rad": 533.56976, "pres": 973.5, "vis": 14.9, "description": "Clear Sky", "pod": "d", "lat": 31.5204, "lon": 74.3587}, {"city": "Lahore", "datetime": "2024-06-18:06", "timestamp_local": "2024-06-18T11:00:00", "temp": 102.4, "app_temp": 109.6, "rh": 34.0, "wind_spd": 3.4, "wind_gust_spd": 12.6, "precip": 0.0, "clouds": 11.0, "uv": 10.5, "solar_rad": 956.5834, "pres": 972.0, "vis": 14.9, "description": "Few clouds", "pod": "d", "lat": 31.5204, "lon": 74.3587}, {"city": "Lahore", "datetime": "2024-06-18:09", "timestamp_local": "2024-06-18T14:00:00", "temp": 107.1, "app_temp": 114.0, "rh": 28.0, "wind_spd": 6.9, "wind_gust_spd": 16.1, "precip": 0.0, "clouds": 13.0, "uv": 8.8, "solar_rad": 877.3936, "pres": 969.0, "vis": 14.9, "description": "Few clouds", "pod": "d", "lat": 31.5204, "lon": 74.3587}, {"city": "Lahore", "datetime": "2024-06-18:12", "timestamp_local": "2024-06-18T17:00:00", "temp": 107.1, "app_temp": 114.0, "rh": 28.0, "wind_spd": 5.7, "wind_gust_spd": 17.8, "precip": 0.0, "clouds": 11.0, "uv": 2.4, "solar_rad": 362.33212, "pres": 967.0, "vis": 14.9, "description": "Few clouds", "pod": "d", "lat": 31.5204, "lon": 74.3587}, {"city": "Lahore", "datetime": "2024-06-18:15", "timestamp_local": "2024-06-18T20:00:00", "temp": 101.3, "app_temp": 108.1, "rh": 35.0, "wind_spd": 3.4, "wind_gust_spd": 6.8, "precip": 0.0, "clouds": 15.0, "uv": 0.0, "solar_rad": 0.0, "pres": 968.0, "vis": 14.9, "description": "Clear Sky", "pod": "n", "lat": 31.5204, "lon": 74.3587}, {"city": "Lahore", "datetime": "2024-06-18:18", "timestamp_local": "2024-06-18T23:00:00", "temp": 95.5, "app_temp": 100.6, "rh": 41.0, "wind_spd": 4.6, "wind_gust_spd": 8.1, "precip": 0.0, "clouds": 19.0, "uv": 0.0, "solar_rad": 0.0, "pres": 968.5, "vis": 14.9, "description": "Clear Sky", "pod": "n", "lat": 31.5204, "lon": 74.3587}, {"city": "Lahore", "datetime": "2024-06-18:21", "timestamp_local": "2024-06-19T02:00:00", "temp": 91.6, "app_temp": 95.7, "rh": 46.0, "wind_spd": 2.3, "wind_gust_spd": 11.4, "precip": 0.0, "clouds": 20.0, "uv": 0.0, "solar_rad": 0.0, "pres": 968.0, "vis": 14.9, "description": "Clear Sky", "pod": "n", "lat": 31.5204, "lon": 74.3587}, {"city": "Lahore", "datetime": "2024-06-19:00", "timestamp_local": "2024-06-19T05:00:00", "temp": 88.7, "app_temp": 92.6, "rh": 51.0, "wind_spd": 2.3, "wind_gust_spd": 10.6, "precip": 0.0, "clouds": 32.0, "uv": 0.0, "solar_rad": 0.6659172, "pres": 970.5, "vis": 14.9, "description": "Clear Sky", "pod": "n", "lat": 31.5204, "lon": 74.3587}, {"city": "Lahore", "datetime": "2024-06-19:03", "timestamp_local": "2024-06-19T08:00:00", "temp": 92.1, "app_temp": 97.2, "rh": 47.0, "wind_spd": 2.3, "wind_gust_spd": 20.9, "precip": 0.0, "clouds": 35.0, "uv": 3.8, "solar_rad": 525.3637, "pres": 972.0, "vis": 12.1, "description": "Clear Sky", "pod": "d", "lat": 31.5204, "lon": 74.3587}, {"city": "Lahore", "datetime": "2024-06-19:06", "timestamp_local": "2024-06-19T11:00:00", "temp": 98.4, "app_temp": 105.1, "rh": 39.0, "wind_spd": 4.6, "wind_gust_spd": 19.3, "precip": 0.0, "clouds": 16.0, "uv": 10.5, "solar_rad": 949.3708, "pres": 971.0, "vis": 14.9, "description": "Clear Sky", "pod": "d", "lat": 31.5204, "lon": 74.3587}, {"city": "Lahore", "datetime": "2024-06-19:09", "timestamp_local": "2024-06-19T14:00:00", "temp": 102.9, "app_temp": 109.9, "rh": 33.0, "wind_spd": 6.9, "wind_gust_spd": 9.4, "precip": 0.0, "clouds": 15.0, "uv": 8.8, "solar_rad": 883.08264, "pres": 967.5, "vis": 14.9, "description": "Few clouds", "pod": "d", "lat": 31.5204, "lon": 74.3587}, {"city": "Lahore", "datetime": "2024-06-19:12", "timestamp_local": "2024-06-19T17:00:00", "temp": 102.9, "app_temp": 108.3, "rh": 31.0, "wind_spd": 4.6, "wind_gust_spd": 11.7, "precip": 0.0, "clouds": 21.0, "uv": 2.4, "solar_rad": 362.6242, "pres": 965.0, "vis": 14.9, "description": "Few clouds", "pod": "d", "lat": 31.5204, "lon": 74.3587}, {"city": "Lahore", "datetime": "2024-06-19:15", "timestamp_local": "2024-06-19T20:00:00", "temp": 95.9, "app_temp": 100.7, "rh": 40.0, "wind_spd": 2.3, "wind_gust_spd": 24.2, "precip": 0.0, "clouds": 28.0, "uv": 0.0, "solar_rad": 0.0, "pres": 965.0, "vis": 14.9, "description": "Clear Sky", "pod": "n", "lat": 31.5204, "lon": 74.3587}, {"city": "Islamabad", "datetime": "2024-06-14:18", "timestamp_local": "2024-06-14T23:00:00", "temp": 87.3, "app_temp": 86.1, "rh": 36.0, "wind_spd": 6.9, "wind_gust_spd": 6.9, "precip": 0.0, "clouds": 29.0, "uv": 0.0, "solar_rad": 0.0, "pres": 941.5, "vis": 14.9, "description": "Few clouds", "pod": "n", "lat": 33.6995, "lon": 73.0363}, {"city": "Islamabad", "datetime": "2024-06-14:21", "timestamp_local": "2024-06-15T02:00:00", "temp": 83.3, "app_temp": 82.8, "rh": 41.0, "wind_spd": 4.6, "wind_gust_spd": 11.3, "precip": 0.0, "clouds": 27.0, "uv": 0.0, "solar_rad": 0.0, "pres": 940.5, "vis": 14.9, "description": "Few clouds", "pod": "n", "lat": 33.6995, "lon": 73.0363}, {"city": "Islamabad", "datetime": "2024-06-15:00", "timestamp_local": "2024-06-15T05:00:00", "temp": 81.3, "app_temp": 81.3, "rh": 44.0, "wind_spd": 5.7, "wind_gust_spd": 11.0, "precip": 0.0, "clouds": 25.0, "uv": 0.0, "solar_rad": 2.629435, "pres": 941.5, "vis": 14.9, "description": "Few clouds", "pod": "n", "lat": 33.6995, "lon": 73.0363}, {"city": "Islamabad", "datetime": "2024-06-15:03", "timestamp_local": "2024-06-15T08:00:00", "temp": 88.0, "app_temp": 87.1, "rh": 37.0, "wind_spd": 6.9, "wind_gust_spd": 9.2, "precip": 0.0, "clouds": 18.0, "uv": 3.7, "solar_rad": 533.3108, "pres": 942.5, "vis": 14.9, "description": "Few clouds", "pod": "d", "lat": 33.6995, "lon": 73.0363}, {"city": "Islamabad", "datetime": "2024-06-15:06", "timestamp_local": "2024-06-15T11:00:00", "temp": 97.0, "app_temp": 96.1, "rh": 27.0, "wind_spd": 9.2, "wind_gust_spd": 25.5, "precip": 0.0, "clouds": 17.0, "uv": 10.2, "solar_rad": 952.1113, "pres": 943.5, "vis": 14.9, "description": "Few clouds", "pod": "d", "lat": 33.6995, "lon": 73.0363}, {"city": "Islamabad", "datetime": "2024-06-15:09", "timestamp_local": "2024-06-15T14:00:00", "temp": 103.6, "app_temp": 102.4, "rh": 20.0, "wind_spd": 11.5, "wind_gust_spd": 11.5, "precip": 0.0, "clouds": 27.0, "uv": 8.9, "solar_rad": 891.9312, "pres": 940.5, "vis": 14.9, "description": "Few clouds", "pod": "d", "lat": 33.6995, "lon": 73.0363}, {"city": "Islamabad", "datetime": "2024-06-15:12", "timestamp_local": "2024-06-15T17:00:00", "temp": 104.2, "app_temp": 102.6, "rh": 19.0, "wind_spd": 15.0, "wind_gust_spd": 15.0, "precip": 0.0, "clouds": 31.0, "uv": 2.5, "solar_rad": 389.45288, "pres": 939.5, "vis": 14.9, "description": "Scattered clouds", "pod": "d", "lat": 33.6995, "lon": 73.0363}, {"city": "Islamabad", "datetime": "2024-06-15:15", "timestamp_local": "2024-06-15T20:00:00", "temp": 95.7, "app_temp": 93.7, "rh": 25.0, "wind_spd": 12.7, "wind_gust_spd": 12.7, "precip": 0.0, "clouds": 31.0, "uv": 0.0, "solar_rad": 0.0, "pres": 940.0, "vis": 14.9, "description": "Scattered clouds", "pod": "n", "lat": 33.6995, "lon": 73.0363}, {"city": "Islamabad", "datetime": "2024-06-15:18", "timestamp_local": "2024-06-15T23:00:00", "temp": 88.5, "app_temp": 86.9, "rh": 33.0, "wind_spd": 6.9, "wind_gust_spd": 8.0, "precip": 0.0, "clouds": 24.0, "uv": 0.0, "solar_rad": 0.0, "pres": 940.5, "vis": 14.9, "description": "Few clouds", "pod": "n", "lat": 33.6995, "lon": 73.0363}, {"city": "Islamabad", "datetime": "2024-06-15:21", "timestamp_local": "2024-06-16T02:00:00", "temp": 84.6, "app_temp": 83.7, "rh": 39.0, "wind_spd": 3.4, "wind_gust_spd": 8.9, "precip": 0.0, "clouds": 18.0, "uv": 0.0, "solar_rad": 0.0, "pres": 940.5, "vis": 14.9, "description": "Few clouds", "pod": "n", "lat": 33.6995, "lon": 73.0363}, {"city": "Islamabad", "datetime": "2024-06-16:00", "timestamp_local": "2024-06-16T05:00:00", "temp": 81.9, "app_temp": 81.9, "rh": 45.0, "wind_spd": 2.3, "wind_gust_spd": 7.5, "precip": 0.0, "clouds": 15.0, "uv": 0.0, "solar_rad": 2.4747407, "pres": 941.5, "vis": 14.9, "description": "Few clouds", "pod": "n", "lat": 33.6995, "lon": 73.0363}, {"city": "Islamabad", "datetime": "2024-06-16:03", "timestamp_local": "2024-06-16T08:00:00", "temp": 90.7, "app_temp": 90.1, "rh": 35.0, "wind_spd": 4.6, "wind_gust_spd": 8.4, "precip": 0.0, "clouds": 7.0, "uv": 3.7, "solar_rad": 532.0109, "pres": 943.0, "vis": 14.9, "description": "Clear Sky", "pod": "d", "lat": 33.6995, "lon": 73.0363}, {"city": "Islamabad", "datetime": "2024-06-16:06", "timestamp_local": "2024-06-16T11:00:00", "temp": 100.2, "app_temp": 100.5, "rh": 26.0, "wind_spd": 8.1, "wind_gust_spd": 9.3, "precip": 0.0, "clouds": 13.0, "uv": 10.2, "solar_rad": 960.1582, "pres": 942.5, "vis": 14.9, "description": "Few clouds", "pod": "d", "lat": 33.6995, "lon": 73.0363}, {"city": "Islamabad", "datetime": "2024-06-16:09", "timestamp_local": "2024-06-16T14:00:00", "temp": 105.4, "app_temp": 105.0, "rh": 20.0, "wind_spd": 10.4, "wind_gust_spd": 16.2, "precip": 0.0, "clouds": 26.0, "uv": 8.9, "solar_rad": 896.3508, "pres": 940.5, "vis": 14.9, "description": "Few clouds", "pod": "d", "lat": 33.6995, "lon": 73.0363}, {"city": "Islamabad", "datetime": "2024-06-16:12", "timestamp_local": "2024-06-16T17:00:00", "temp": 105.4, "app_temp": 104.3, "rh": 19.0, "wind_spd": 16.1, "wind_gust_spd": 16.1, "precip": 0.0, "clouds": 34.0, "uv": 2.5, "solar_rad": 403.54, "pres": 939.0, "vis": 14.9, "description": "Scattered clouds", "pod": "d", "lat": 33.6995, "lon": 73.0363}, {"city": "Islamabad", "datetime": "2024-06-16:15", "timestamp_local": "2024-06-16T20:00:00", "temp": 96.1, "app_temp": 94.5, "rh": 26.0, "wind_spd": 13.8, "wind_gust_spd": 13.8, "precip": 0.0, "clouds": 37.0, "uv": 0.0, "solar_rad": 0.0, "pres": 939.5, "vis": 14.9, "description": "Scattered clouds", "pod": "n", "lat": 33.6995, "lon": 73.0363}, {"city": "Islamabad", "datetime": "2024-06-16:18", "timestamp_local": "2024-06-16T23:00:00", "temp": 89.8, "app_temp": 88.1, "rh": 32.0, "wind_spd": 6.9, "wind_gust_spd": 8.4, "precip": 0.0, "clouds": 27.0, "uv": 0.0, "solar_rad": 0.0, "pres": 940.5, "vis": 14.9, "description": "Few clouds", "pod": "n", "lat": 33.6995, "lon": 73.0363}, {"city": "Islamabad", "datetime": "2024-06-16:21", "timestamp_local": "2024-06-17T02:00:00", "temp": 85.8, "app_temp": 84.8, "rh": 38.0, "wind_spd": 4.6, "wind_gust_spd": 8.5, "precip": 0.0, "clouds": 24.0, "uv": 0.0, "solar_rad": 0.0, "pres": 940.0, "vis": 14.9, "description": "Few clouds", "pod": "n", "lat": 33.6995, "lon": 73.0363}, {"city": "Islamabad", "datetime": "2024-06-17:00", "timestamp_local": "2024-06-17T05:00:00", "temp": 83.1, "app_temp": 82.9, "rh": 43.0, "wind_spd": 3.4, "wind_gust_spd": 6.2, "precip": 0.0, "clouds": 20.0, "uv": 0.0, "solar_rad": 2.2522733, "pres": 941.0, "vis": 14.9, "description": "Few clouds", "pod": "n", "lat": 33.6995, "lon": 73.0363}, {"city": "Islamabad", "datetime": "2024-06-17:03", "timestamp_local": "2024-06-17T08:00:00", "temp": 91.8, "app_temp": 91.2, "rh": 34.0, "wind_spd": 4.6, "wind_gust_spd": 7.7, "precip": 0.0, "clouds": 8.0, "uv": 3.7, "solar_rad": 532.11316, "pres": 942.5, "vis": 14.9, "description": "Clear Sky", "pod": "d", "lat": 33.6995, "lon": 73.0363}, {"city": "Islamabad", "datetime": "2024-06-17:06", "timestamp_local": "2024-06-17T11:00:00", "temp": 99.9, "app_temp": 100.4, "rh": 27.0, "wind_spd": 9.2, "wind_gust_spd": 19.6, "precip": 0.0, "clouds": 20.0, "uv": 10.2, "solar_rad": 960.3855, "pres": 942.5, "vis": 14.9, "description": "Few clouds", "pod": "d", "lat": 33.6995, "lon": 73.0363}, {"city": "Islamabad", "datetime": "2024-06-17:09", "timestamp_local": "2024-06-17T14:00:00", "temp": 106.0, "app_temp": 105.7, "rh": 20.0, "wind_spd": 13.8, "wind_gust_spd": 24.0, "precip": 0.0, "clouds": 27.0, "uv": 8.9, "solar_rad": 889.3462, "pres": 942.0, "vis": 14.9, "description": "Few clouds", "pod": "d", "lat": 33.6995, "lon": 73.0363}, {"city": "Islamabad", "datetime": "2024-06-17:12", "timestamp_local": "2024-06-17T17:00:00", "temp": 105.4, "app_temp": 105.0, "rh": 20.0, "wind_spd": 16.1, "wind_gust_spd": 16.1, "precip": 0.0, "clouds": 37.0, "uv": 2.5, "solar_rad": 390.48495, "pres": 939.5, "vis": 14.9, "description": "Scattered clouds", "pod": "d", "lat": 33.6995, "lon": 73.0363}, {"city": "Islamabad", "datetime": "2024-06-17:15", "timestamp_local": "2024-06-17T20:00:00", "temp": 96.6, "app_temp": 95.6, "rh": 27.0, "wind_spd": 15.0, "wind_gust_spd": 15.0, "precip": 0.0, "clouds": 43.0, "uv": 0.0, "solar_rad": 0.0, "pres": 940.0, "vis": 14.9, "description": "Scattered clouds", "pod": "n", "lat": 33.6995, "lon": 73.0363}, {"city": "Islamabad", "datetime": "2024-06-17:18", "timestamp_local": "2024-06-17T23:00:00", "temp": 89.4, "app_temp": 88.4, "rh": 35.0, "wind_spd": 12.7, "wind_gust_spd": 12.7, "precip": 0.0, "clouds": 35.0, "uv": 0.0, "solar_rad": 0.0, "pres": 940.0, "vis": 14.7, "description": "Scattered clouds", "pod": "n", "lat": 33.6995, "lon": 73.0363}, {"city": "Islamabad", "datetime": "2024-06-17:21", "timestamp_local": "2024-06-18T02:00:00", "temp": 85.8, "app_temp": 85.2, "rh": 40.0, "wind_spd": 6.9, "wind_gust_spd": 10.6, "precip": 0.0, "clouds": 30.0, "uv": 0.0, "solar_rad": 0.0, "pres": 939.5, "vis": 14.9, "description": "Few clouds", "pod": "n", "lat": 33.6995, "lon": 73.0363}, {"city": "Islamabad", "datetime": "2024-06-18:00", "timestamp_local": "2024-06-18T05:00:00", "temp": 82.8, "app_temp": 82.8, "rh": 45.0, "wind_spd": 4.6, "wind_gust_spd": 9.3, "precip": 0.0, "clouds": 28.0, "uv": 0.0, "solar_rad": 1.9878954, "pres": 941.5, "vis": 14.9, "description": "Few clouds", "pod": "n", "lat": 33.6995, "lon": 73.0363}, {"city": "Islamabad", "datetime": "2024-06-18:03", "timestamp_local": "2024-06-18T08:00:00", "temp": 91.0, "app_temp": 90.5, "rh": 35.0, "wind_spd": 8.1, "wind_gust_spd": 8.1, "precip": 0.0, "clouds": 16.0, "uv": 2.2, "solar_rad": 449.85776, "pres": 942.0, "vis": 14.9, "description": "Few clouds", "pod": "d", "lat": 33.6995, "lon": 73.0363}, {"city": "Islamabad", "datetime": "2024-06-18:06", "timestamp_local": "2024-06-18T11:00:00", "temp": 98.8, "app_temp": 98.7, "rh": 27.0, "wind_spd": 8.1, "wind_gust_spd": 8.1, "precip": 0.0, "clouds": 23.0, "uv": 10.2, "solar_rad": 955.97974, "pres": 940.5, "vis": 14.9, "description": "Few clouds", "pod": "d", "lat": 33.6995, "lon": 73.0363}, {"city": "Islamabad", "datetime": "2024-06-18:09", "timestamp_local": "2024-06-18T14:00:00", "temp": 102.9, "app_temp": 102.4, "rh": 22.0, "wind_spd": 12.7, "wind_gust_spd": 13.4, "precip": 0.0, "clouds": 34.0, "uv": 6.6, "solar_rad": 864.4926, "pres": 938.0, "vis": 14.9, "description": "Scattered clouds", "pod": "d", "lat": 33.6995, "lon": 73.0363}, {"city": "Islamabad", "datetime": "2024-06-18:12", "timestamp_local": "2024-06-18T17:00:00", "temp": 102.4, "app_temp": 101.1, "rh": 21.0, "wind_spd": 15.0, "wind_gust_spd": 15.0, "precip": 0.0, "clouds": 46.0, "uv": 1.9, "solar_rad": 378.90878, "pres": 937.0, "vis": 14.9, "description": "Scattered clouds", "pod": "d", "lat": 33.6995, "lon": 73.0363}, {"city": "Islamabad", "datetime": "2024-06-18:15", "timestamp_local": "2024-06-18T20:00:00", "temp": 93.9, "app_temp": 92.2, "rh": 28.0, "wind_spd": 18.4, "wind_gust_spd": 18.4, "precip": 0.0, "clouds": 54.0, "uv": 0.0, "solar_rad": 0.0, "pres": 936.5, "vis": 14.9, "description": "Scattered clouds", "pod": "n", "lat": 33.6995, "lon": 73.0363}, {"city": "Islamabad", "datetime": "2024-06-18:18", "timestamp_local": "2024-06-18T23:00:00", "temp": 88.2, "app_temp": 86.7, "rh": 34.0, "wind_spd": 12.7, "wind_gust_spd": 12.7, "precip": 0.0, "clouds": 42.0, "uv": 0.0, "solar_rad": 0.0, "pres": 937.0, "vis": 14.9, "description": "Scattered clouds", "pod": "n", "lat": 33.6995, "lon": 73.0363}, {"city": "Islamabad", "datetime": "2024-06-18:21", "timestamp_local": "2024-06-19T02:00:00", "temp": 84.2, "app_temp": 83.5, "rh": 40.0, "wind_spd": 5.7, "wind_gust_spd": 11.0, "precip": 0.0, "clouds": 36.0, "uv": 0.0, "solar_rad": 0.0, "pres": 936.0, "vis": 14.9, "description": "Few clouds", "pod": "n", "lat": 33.6995, "lon": 73.0363}, {"city": "Islamabad", "datetime": "2024-06-19:00", "timestamp_local": "2024-06-19T05:00:00", "temp": 81.3, "app_temp": 81.6, "rh": 46.0, "wind_spd": 5.7, "wind_gust_spd": 17.1, "precip": 0.0, "clouds": 39.0, "uv": 0.0, "solar_rad": 1.6929843, "pres": 938.5, "vis": 14.9, "description": "Few clouds", "pod": "n", "lat": 33.6995, "lon": 73.0363}, {"city": "Islamabad", "datetime": "2024-06-19:03", "timestamp_local": "2024-06-19T08:00:00", "temp": 89.6, "app_temp": 88.9, "rh": 36.0, "wind_spd": 6.9, "wind_gust_spd": 9.1, "precip": 0.0, "clouds": 30.0, "uv": 1.4, "solar_rad": 194.20576, "pres": 939.0, "vis": 14.9, "description": "Few clouds", "pod": "d", "lat": 33.6995, "lon": 73.0363}, {"city": "Islamabad", "datetime": "2024-06-19:06", "timestamp_local": "2024-06-19T11:00:00", "temp": 96.8, "app_temp": 96.7, "rh": 29.0, "wind_spd": 10.4, "wind_gust_spd": 15.0, "precip": 0.0, "clouds": 35.0, "uv": 10.2, "solar_rad": 952.07733, "pres": 938.5, "vis": 14.9, "description": "Scattered clouds", "pod": "d", "lat": 33.6995, "lon": 73.0363}, {"city": "Islamabad", "datetime": "2024-06-19:09", "timestamp_local": "2024-06-19T14:00:00", "temp": 101.8, "app_temp": 101.4, "rh": 23.0, "wind_spd": 11.5, "wind_gust_spd": 11.5, "precip": 0.0, "clouds": 43.0, "uv": 8.8, "solar_rad": 927.45746, "pres": 915.0, "vis": 14.9, "description": "Scattered clouds", "pod": "d", "lat": 33.6995, "lon": 73.0363}, {"city": "Islamabad", "datetime": "2024-06-19:12", "timestamp_local": "2024-06-19T17:00:00", "temp": 100.0, "app_temp": 98.8, "rh": 23.0, "wind_spd": 13.8, "wind_gust_spd": 13.8, "precip": 0.0, "clouds": 53.0, "uv": 2.0, "solar_rad": 396.77927, "pres": 913.5, "vis": 14.9, "description": "Scattered clouds", "pod": "d", "lat": 33.6995, "lon": 73.0363}, {"city": "Islamabad", "datetime": "2024-06-19:15", "timestamp_local": "2024-06-19T20:00:00", "temp": 88.9, "app_temp": 87.7, "rh": 35.0, "wind_spd": 20.7, "wind_gust_spd": 20.7, "precip": 0.0, "clouds": 60.0, "uv": 0.0, "solar_rad": 0.0, "pres": 914.0, "vis": 14.9, "description": "Scattered clouds", "pod": "n", "lat": 33.6995, "lon": 73.0363}, {"city": "Quetta", "datetime": "2024-06-14:18", "timestamp_local": "2024-06-14T23:00:00", "temp": 78.6, "app_temp": 77.4, "rh": 27.0, "wind_spd": 4.9, "wind_gust_spd": 4.5, "precip": 0.0, "clouds": 4.0, "uv": 0.0, "solar_rad": 0.0, "pres": 806.0, "vis": 14.9, "description": "Few clouds", "pod": "n", "lat": 30.1798, "lon": 66.975}, {"city": "Quetta", "datetime": "2024-06-15:00", "timestamp_local": "2024-06-15T05:00:00", "temp": 71.0, "app_temp": 69.2, "rh": 31.0, "wind_spd": 5.0, "wind_gust_spd": 4.9, "precip": 0.0, "clouds": 0.0, "uv": 0.0, "solar_rad": 0.0, "pres": 805.5, "vis": 14.9, "description": "Clear Sky", "pod": "n", "lat": 30.1798, "lon": 66.975}, {"city": "Quetta", "datetime": "2024-06-15:06", "timestamp_local": "2024-06-15T11:00:00", "temp": 85.8, "app_temp": 82.5, "rh": 12.0, "wind_spd": 5.7, "wind_gust_spd": 4.9, "precip": 0.0, "clouds": 3.0, "uv": 9.6, "solar_rad": 973.5964, "pres": 807.0, "vis": 14.9, "description": "Few clouds", "pod": "d", "lat": 30.1798, "lon": 66.975}, {"city": "Quetta", "datetime": "2024-06-15:09", "timestamp_local": "2024-06-15T14:00:00", "temp": 89.8, "app_temp": 85.8, "rh": 10.0, "wind_spd": 7.7, "wind_gust_spd": 8.1, "precip": 0.0, "clouds": 2.0, "uv": 9.8, "solar_rad": 982.5468, "pres": 806.0, "vis": 14.9, "description": "Few clouds", "pod": "d", "lat": 30.1798, "lon": 66.975}, {"city": "Quetta", "datetime": "2024-06-15:15", "timestamp_local": "2024-06-15T20:00:00", "temp": 84.3, "app_temp": 81.4, "rh": 11.0, "wind_spd": 6.9, "wind_gust_spd": 8.3, "precip": 0.0, "clouds": 0.0, "uv": 0.0, "solar_rad": 0.0, "pres": 805.5, "vis": 14.9, "description": "Clear Sky", "pod": "n", "lat": 30.1798, "lon": 66.975}, {"city": "Quetta", "datetime": "2024-06-15:18", "timestamp_local": "2024-06-15T23:00:00", "temp": 78.5, "app_temp": 77.2, "rh": 23.0, "wind_spd": 4.7, "wind_gust_spd": 4.5, "precip": 0.0, "clouds": 0.0, "uv": 0.0, "solar_rad": 0.0, "pres": 807.0, "vis": 14.9, "description": "Clear Sky", "pod": "n", "lat": 30.1798, "lon": 66.975}, {"city": "Quetta", "datetime": "2024-06-16:00", "timestamp_local": "2024-06-16T05:00:00", "temp": 72.4, "app_temp": 71.2, "rh": 39.0, "wind_spd": 6.0, "wind_gust_spd": 5.4, "precip": 0.0, "clouds": 0.0, "uv": 0.0, "solar_rad": 0.0, "pres": 807.0, "vis": 14.9, "description": "Clear Sky", "pod": "n", "lat": 30.1798, "lon": 66.975}, {"city": "Quetta", "datetime": "2024-06-16:06", "timestamp_local": "2024-06-16T11:00:00", "temp": 87.1, "app_temp": 83.5, "rh": 14.0, "wind_spd": 4.9, "wind_gust_spd": 7.9, "precip": 0.0, "clouds": 3.0, "uv": 9.6, "solar_rad": 973.1848, "pres": 808.5, "vis": 14.9, "description": "Few clouds", "pod": "d", "lat": 30.1798, "lon": 66.975}, {"city": "Quetta", "datetime": "2024-06-16:09", "timestamp_local": "2024-06-16T14:00:00", "temp": 92.0, "app_temp": 87.6, "rh": 9.0, "wind_spd": 12.1, "wind_gust_spd": 7.0, "precip": 0.0, "clouds": 1.0, "uv": 9.9, "solar_rad": 982.82, "pres": 807.5, "vis": 14.9, "description": "Clear Sky", "pod": "d", "lat": 30.1798, "lon": 66.975}, {"city": "Quetta", "datetime": "2024-06-16:15", "timestamp_local": "2024-06-16T20:00:00", "temp": 85.1, "app_temp": 82.0, "rh": 12.0, "wind_spd": 5.1, "wind_gust_spd": 5.1, "precip": 0.0, "clouds": 4.0, "uv": 0.0, "solar_rad": 0.0, "pres": 806.5, "vis": 14.9, "description": "Few clouds", "pod": "n", "lat": 30.1798, "lon": 66.975}, {"city": "Quetta", "datetime": "2024-06-17:00", "timestamp_local": "2024-06-17T05:00:00", "temp": 73.1, "app_temp": 71.0, "rh": 18.0, "wind_spd": 1.2, "wind_gust_spd": 1.8, "precip": 0.0, "clouds": 0.0, "uv": 0.0, "solar_rad": 0.0, "pres": 807.0, "vis": 14.9, "description": "Clear Sky", "pod": "n", "lat": 30.1798, "lon": 66.975}, {"city": "Quetta", "datetime": "2024-06-17:06", "timestamp_local": "2024-06-17T11:00:00", "temp": 88.3, "app_temp": 84.5, "rh": 11.0, "wind_spd": 6.5, "wind_gust_spd": 6.9, "precip": 0.0, "clouds": 0.0, "uv": 9.8, "solar_rad": 972.77, "pres": 808.5, "vis": 14.9, "description": "Clear Sky", "pod": "d", "lat": 30.1798, "lon": 66.975}, {"city": "Quetta", "datetime": "2024-06-17:09", "timestamp_local": "2024-06-17T14:00:00", "temp": 92.8, "app_temp": 88.3, "rh": 9.0, "wind_spd": 12.0, "wind_gust_spd": 9.8, "precip": 0.0, "clouds": 3.0, "uv": 9.8, "solar_rad": 983.07416, "pres": 807.5, "vis": 14.9, "description": "Few clouds", "pod": "d", "lat": 30.1798, "lon": 66.975}, {"city": "Quetta", "datetime": "2024-06-17:15", "timestamp_local": "2024-06-17T20:00:00", "temp": 85.6, "app_temp": 82.3, "rh": 12.0, "wind_spd": 9.6, "wind_gust_spd": 17.3, "precip": 0.0, "clouds": 0.0, "uv": 0.0, "solar_rad": 0.0, "pres": 806.5, "vis": 14.9, "description": "Clear Sky", "pod": "n", "lat": 30.1798, "lon": 66.975}, {"city": "Quetta", "datetime": "2024-06-18:00", "timestamp_local": "2024-06-18T05:00:00", "temp": 73.1, "app_temp": 70.9, "rh": 16.0, "wind_spd": 4.5, "wind_gust_spd": 4.3, "precip": 0.0, "clouds": 0.0, "uv": 0.0, "solar_rad": 0.0, "pres": 806.0, "vis": 14.9, "description": "Clear Sky", "pod": "n", "lat": 30.1798, "lon": 66.975}, {"city": "Quetta", "datetime": "2024-06-18:06", "timestamp_local": "2024-06-18T11:00:00", "temp": 87.4, "app_temp": 83.8, "rh": 11.0, "wind_spd": 7.2, "wind_gust_spd": 7.9, "precip": 0.0, "clouds": 0.0, "uv": 9.8, "solar_rad": 972.33, "pres": 806.5, "vis": 14.9, "description": "Clear Sky", "pod": "d", "lat": 30.1798, "lon": 66.975}, {"city": "Quetta", "datetime": "2024-06-18:09", "timestamp_local": "2024-06-18T14:00:00", "temp": 92.0, "app_temp": 87.6, "rh": 7.0, "wind_spd": 8.9, "wind_gust_spd": 7.0, "precip": 0.0, "clouds": 0.0, "uv": 10.0, "solar_rad": 983.33, "pres": 805.0, "vis": 14.9, "description": "Clear Sky", "pod": "d", "lat": 30.1798, "lon": 66.975}, {"city": "Quetta", "datetime": "2024-06-18:15", "timestamp_local": "2024-06-18T20:00:00", "temp": 84.4, "app_temp": 81.4, "rh": 9.0, "wind_spd": 6.3, "wind_gust_spd": 6.5, "precip": 0.0, "clouds": 0.0, "uv": 0.0, "solar_rad": 0.0, "pres": 804.0, "vis": 14.9, "description": "Clear Sky", "pod": "n", "lat": 30.1798, "lon": 66.975}, {"city": "Quetta", "datetime": "2024-06-19:00", "timestamp_local": "2024-06-19T05:00:00", "temp": 71.9, "app_temp": 69.4, "rh": 15.0, "wind_spd": 4.2, "wind_gust_spd": 3.9, "precip": 0.0, "clouds": 0.0, "uv": 0.0, "solar_rad": 0.0, "pres": 802.5, "vis": 14.9, "description": "Clear Sky", "pod": "n", "lat": 30.1798, "lon": 66.975}, {"city": "Quetta", "datetime": "2024-06-19:06", "timestamp_local": "2024-06-19T11:00:00", "temp": 88.1, "app_temp": 84.3, "rh": 11.0, "wind_spd": 6.9, "wind_gust_spd": 7.2, "precip": 0.0, "clouds": 0.0, "uv": 9.8, "solar_rad": 971.88, "pres": 803.0, "vis": 14.9, "description": "Clear Sky", "pod": "d", "lat": 30.1798, "lon": 66.975}, {"city": "Quetta", "datetime": "2024-06-19:09", "timestamp_local": "2024-06-19T14:00:00", "temp": 92.0, "app_temp": 87.6, "rh": 9.0, "wind_spd": 14.1, "wind_gust_spd": 9.0, "precip": 0.0, "clouds": 0.0, "uv": 10.0, "solar_rad": 983.57, "pres": 802.0, "vis": 14.9, "description": "Clear Sky", "pod": "d", "lat": 30.1798, "lon": 66.975}, {"city": "Quetta", "datetime": "2024-06-19:15", "timestamp_local": "2024-06-19T20:00:00", "temp": 83.4, "app_temp": 80.7, "rh": 10.0, "wind_spd": 3.9, "wind_gust_spd": 4.0, "precip": 0.0, "clouds": 0.0, "uv": 0.0, "solar_rad": 0.0, "pres": 801.0, "vis": 14.9, "description": "Clear Sky", "pod": "n", "lat": 30.1798, "lon": 66.975}, {"city": "Multān", "datetime": "2024-06-14:18", "timestamp_local": "2024-06-14T23:00:00", "temp": 89.5, "app_temp": 105.9, "rh": 72.0, "wind_spd": 2.4, "wind_gust_spd": 5.8, "precip": 0.0, "clouds": 0.0, "uv": 0.0, "solar_rad": 0.0, "pres": 983.0, "vis": 14.9, "description": "Few clouds", "pod": "n", "lat": 30.1864, "lon": 71.4886}, {"city": "Multān", "datetime": "2024-06-15:06", "timestamp_local": "2024-06-15T11:00:00", "temp": 107.0, "app_temp": 120.9, "rh": 35.0, "wind_spd": 9.1, "wind_gust_spd": 22.6, "precip": 0.0, "clouds": 0.0, "uv": 10.3, "solar_rad": 927.35724, "pres": 984.5, "vis": 14.9, "description": "Clear Sky", "pod": "d", "lat": 30.1864, "lon": 71.4886}, {"city": "Multān", "datetime": "2024-06-15:09", "timestamp_local": "2024-06-15T14:00:00", "temp": 111.8, "app_temp": 121.6, "rh": 26.0, "wind_spd": 7.4, "wind_gust_spd": 18.2, "precip": 0.0, "clouds": 0.0, "uv": 9.3, "solar_rad": 890.46265, "pres": 982.5, "vis": 14.9, "description": "Scattered clouds", "pod": "d", "lat": 30.1864, "lon": 71.4886}, {"city": "Multān", "datetime": "2024-06-15:15", "timestamp_local": "2024-06-15T20:00:00", "temp": 104.8, "app_temp": 108.9, "rh": 27.0, "wind_spd": 4.5, "wind_gust_spd": 11.9, "precip": 0.0, "clouds": 0.0, "uv": 0.0, "solar_rad": 0.0, "pres": 982.0, "vis": 14.9, "description": "Few clouds", "pod": "n", "lat": 30.1864, "lon": 71.4886}, {"city": "Multān", "datetime": "2024-06-15:21", "timestamp_local": "2024-06-16T02:00:00", "temp": 93.9, "app_temp": 99.6, "rh": 45.0, "wind_spd": 5.1, "wind_gust_spd": 10.9, "precip": 0.0, "clouds": 0.0, "uv": 0.0, "solar_rad": 0.0, "pres": 983.0, "vis": 14.9, "description": "Few clouds", "pod": "n", "lat": 30.1864, "lon": 71.4886}, {"city": "Multān", "datetime": "2024-06-16:06", "timestamp_local": "2024-06-16T11:00:00", "temp": 107.8, "app_temp": 118.4, "rh": 31.0, "wind_spd": 9.4, "wind_gust_spd": 23.2, "precip": 0.0, "clouds": 0.0, "uv": 10.3, "solar_rad": 931.98517, "pres": 985.0, "vis": 14.9, "description": "Clear Sky", "pod": "d", "lat": 30.1864, "lon": 71.4886}, {"city": "Multān", "datetime": "2024-06-16:09", "timestamp_local": "2024-06-16T14:00:00", "temp": 113.7, "app_temp": 124.4, "rh": 25.0, "wind_spd": 8.4, "wind_gust_spd": 20.7, "precip": 0.0, "clouds": 0.0, "uv": 9.3, "solar_rad": 890.7812, "pres": 983.0, "vis": 14.9, "description": "Few clouds", "pod": "d", "lat": 30.1864, "lon": 71.4886}, {"city": "Multān", "datetime": "2024-06-16:15", "timestamp_local": "2024-06-16T20:00:00", "temp": 105.5, "app_temp": 111.7, "rh": 29.0, "wind_spd": 5.2, "wind_gust_spd": 13.4, "precip": 0.0, "clouds": 0.0, "uv": 0.0, "solar_rad": 0.0, "pres": 982.0, "vis": 14.9, "description": "Clear Sky", "pod": "n", "lat": 30.1864, "lon": 71.4886}, {"city": "Multān", "datetime": "2024-06-17:06", "timestamp_local": "2024-06-17T11:00:00", "temp": 108.1, "app_temp": 119.2, "rh": 31.0, "wind_spd": 10.6, "wind_gust_spd": 25.5, "precip": 0.0, "clouds": 0.0, "uv": 10.3, "solar_rad": 931.238, "pres": 984.5, "vis": 14.9, "description": "Clear Sky", "pod": "d", "lat": 30.1864, "lon": 71.4886}, {"city": "Multān", "datetime": "2024-06-17:09", "timestamp_local": "2024-06-17T14:00:00", "temp": 114.8, "app_temp": 124.0, "rh": 23.0, "wind_spd": 8.9, "wind_gust_spd": 21.6, "precip": 0.0, "clouds": 0.0, "uv": 9.3, "solar_rad": 892.59735, "pres": 982.0, "vis": 14.9, "description": "Clear Sky", "pod": "d", "lat": 30.1864, "lon": 71.4886}, {"city": "Multān", "datetime": "2024-06-17:15", "timestamp_local": "2024-06-17T20:00:00", "temp": 106.7, "app_temp": 113.2, "rh": 28.0, "wind_spd": 6.6, "wind_gust_spd": 16.6, "precip": 0.0, "clouds": 0.0, "uv": 0.0, "solar_rad": 0.0, "pres": 981.0, "vis": 14.9, "description": "Clear Sky", "pod": "n", "lat": 30.1864, "lon": 71.4886}, {"city": "Multān", "datetime": "2024-06-18:06", "timestamp_local": "2024-06-18T11:00:00", "temp": 109.2, "app_temp": 119.4, "rh": 29.0, "wind_spd": 8.7, "wind_gust_spd": 23.5, "precip": 0.0, "clouds": 0.0, "uv": 10.2, "solar_rad": 933.9773, "pres": 982.0, "vis": 14.9, "description": "Clear Sky", "pod": "d", "lat": 30.1864, "lon": 71.4886}, {"city": "Multān", "datetime": "2024-06-18:09", "timestamp_local": "2024-06-18T14:00:00", "temp": 115.8, "app_temp": 123.3, "rh": 21.0, "wind_spd": 7.4, "wind_gust_spd": 18.0, "precip": 0.0, "clouds": 0.0, "uv": 9.3, "solar_rad": 897.4444, "pres": 979.0, "vis": 14.9, "description": "Clear Sky", "pod": "d", "lat": 30.1864, "lon": 71.4886}, {"city": "Multān", "datetime": "2024-06-18:12", "timestamp_local": "2024-06-18T17:00:00", "temp": 116.2, "app_temp": 116.5, "rh": 15.0, "wind_spd": 7.1, "wind_gust_spd": 17.6, "precip": 0.0, "clouds": 0.0, "uv": 2.6, "solar_rad": 399.38574, "pres": 977.0, "vis": 14.9, "description": "Clear Sky", "pod": "d", "lat": 30.1864, "lon": 71.4886}, {"city": "Multān", "datetime": "2024-06-19:09", "timestamp_local": "2024-06-19T14:00:00", "temp": 114.3, "app_temp": 119.3, "rh": 20.0, "wind_spd": 10.7, "wind_gust_spd": 10.8, "precip": 0.0, "clouds": 0.0, "uv": 9.3, "solar_rad": 900.98865, "pres": 975.5, "vis": 14.9, "description": "Clear Sky", "pod": "d", "lat": 30.1864, "lon": 71.4886}, {"city": "Multān", "datetime": "2024-06-19:12", "timestamp_local": "2024-06-19T17:00:00", "temp": 116.2, "app_temp": 118.9, "rh": 17.0, "wind_spd": 12.7, "wind_gust_spd": 12.1, "precip": 0.0, "clouds": 0.0, "uv": 2.6, "solar_rad": 398.53464, "pres": 973.0, "vis": 14.9, "description": "Clear Sky", "pod": "d", "lat": 30.1864, "lon": 71.4886}, {"city": "Turbat", "datetime": "2024-06-14:18", "timestamp_local": "2024-06-14T23:00:00", "temp": 88.0, "app_temp": 100.9, "rh": 71.0, "wind_spd": 7.7, "wind_gust_spd": 12.0, "precip": 0.0, "clouds": 0.0, "uv": 0.0, "solar_rad": 0.0, "pres": 978.5, "vis": 14.9, "description": "Clear Sky", "pod": "n", "lat": 26.0081, "lon": 63.0383}, {"city": "Turbat", "datetime": "2024-06-15:09", "timestamp_local": "2024-06-15T14:00:00", "temp": 104.1, "app_temp": 117.0, "rh": 38.0, "wind_spd": 10.9, "wind_gust_spd": 17.1, "precip": 0.0, "clouds": 0.0, "uv": 10.5, "solar_rad": 936.053, "pres": 976.5, "vis": 14.9, "description": "Clear Sky", "pod": "d", "lat": 26.0081, "lon": 63.0383}, {"city": "Turbat", "datetime": "2024-06-16:09", "timestamp_local": "2024-06-16T14:00:00", "temp": 107.2, "app_temp": 104.3, "rh": 15.0, "wind_spd": 10.6, "wind_gust_spd": 16.7, "precip": 0.0, "clouds": 0.0, "uv": 10.5, "solar_rad": 1002.06, "pres": 978.0, "vis": 14.9, "description": "Clear Sky", "pod": "d", "lat": 26.0081, "lon": 63.0383}, {"city": "Turbat", "datetime": "2024-06-17:09", "timestamp_local": "2024-06-17T14:00:00", "temp": 105.1, "app_temp": 110.2, "rh": 28.0, "wind_spd": 12.6, "wind_gust_spd": 19.8, "precip": 0.0, "clouds": 0.0, "uv": 10.5, "solar_rad": 951.89905, "pres": 978.0, "vis": 14.9, "description": "Clear Sky", "pod": "d", "lat": 26.0081, "lon": 63.0383}, {"city": "Turbat", "datetime": "2024-06-18:09", "timestamp_local": "2024-06-18T14:00:00", "temp": 109.2, "app_temp": 117.2, "rh": 27.0, "wind_spd": 11.9, "wind_gust_spd": 18.7, "precip": 0.0, "clouds": 0.0, "uv": 10.5, "solar_rad": 947.27045, "pres": 976.0, "vis": 14.9, "description": "Clear Sky", "pod": "d", "lat": 26.0081, "lon": 63.0383}, {"city": "Turbat", "datetime": "2024-06-19:09", "timestamp_local": "2024-06-19T14:00:00", "temp": 117.2, "app_temp": 106.8, "rh": 4.0, "wind_spd": 28.2, "wind_gust_spd": 26.4, "precip": 0.0, "clouds": 0.0, "uv": 10.5, "solar_rad": 1002.55, "pres": 967.5, "vis": 14.9, "description": "Clear Sky", "pod": "d", "lat": 26.0081, "lon": 63.0383}, {"city": "Turbat", "datetime": "2024-06-19:12", "timestamp_local": "2024-06-19T17:00:00", "temp": 116.5, "app_temp": 106.3, "rh": 4.0, "wind_spd": 27.2, "wind_gust_spd": 27.1, "precip": 0.0, "clouds": 0.0, "uv": 3.5, "solar_rad": 522.78, "pres": 966.0, "vis": 14.9, "description": "Clear Sky", "pod": "d", "lat": 26.0081, "lon": 63.0383}, {"city": "Hyderabad", "datetime": "2024-06-14:18", "timestamp_local": "2024-06-14T23:00:00", "temp": 88.2, "app_temp": 101.2, "rh": 71.0, "wind_spd": 8.1, "wind_gust_spd": 20.0, "precip": 0.0, "clouds": 0.0, "uv": 0.0, "solar_rad": 0.0, "pres": 998.5, "vis": 14.9, "description": "Few clouds", "pod": "n", "lat": 25.396, "lon": 68.3578}, {"city": "Hyderabad", "datetime": "2024-06-15:09", "timestamp_local": "2024-06-15T14:00:00", "temp": 103.5, "app_temp": 117.7, "rh": 40.0, "wind_spd": 8.6, "wind_gust_spd": 21.9, "precip": 0.0, "clouds": 0.0, "uv": 9.8, "solar_rad": 902.36163, "pres": 996.0, "vis": 14.9, "description": "Few clouds", "pod": "d", "lat": 25.396, "lon": 68.3578}, {"city": "Hyderabad", "datetime": "2024-06-16:09", "timestamp_local": "2024-06-16T14:00:00", "temp": 105.0, "app_temp": 119.3, "rh": 38.0, "wind_spd": 5.9, "wind_gust_spd": 16.8, "precip": 0.0, "clouds": 0.0, "uv": 9.8, "solar_rad": 903.9711, "pres": 997.0, "vis": 14.9, "description": "Few clouds", "pod": "d", "lat": 25.396, "lon": 68.3578}, {"city": "Hyderabad", "datetime": "2024-06-17:09", "timestamp_local": "2024-06-17T14:00:00", "temp": 103.3, "app_temp": 118.0, "rh": 41.0, "wind_spd": 8.4, "wind_gust_spd": 21.7, "precip": 0.0, "clouds": 0.0, "uv": 9.8, "solar_rad": 902.39685, "pres": 997.5, "vis": 14.9, "description": "Few clouds", "pod": "d", "lat": 25.396, "lon": 68.3578}, {"city": "Hyderabad", "datetime": "2024-06-18:09", "timestamp_local": "2024-06-18T14:00:00", "temp": 103.2, "app_temp": 118.9, "rh": 42.0, "wind_spd": 11.1, "wind_gust_spd": 27.4, "precip": 0.0, "clouds": 0.0, "uv": 9.8, "solar_rad": 900.4944, "pres": 995.0, "vis": 14.9, "description": "Few clouds", "pod": "d", "lat": 25.396, "lon": 68.3578}, {"city": "Hyderabad", "datetime": "2024-06-19:09", "timestamp_local": "2024-06-19T14:00:00", "temp": 109.6, "app_temp": 116.1, "rh": 25.0, "wind_spd": 18.9, "wind_gust_spd": 16.4, "precip": 0.0, "clouds": 1.0, "uv": 9.7, "solar_rad": 920.0674, "pres": 983.0, "vis": 14.9, "description": "Few clouds", "pod": "d", "lat": 25.396, "lon": 68.3578}, {"city": "Skārdu", "datetime": "2024-06-14:18", "timestamp_local": "2024-06-14T23:00:00", "temp": 45.9, "app_temp": 45.9, "rh": 59.0, "wind_spd": 7.7, "wind_gust_spd": 11.8, "precip": 0.0, "clouds": 48.0, "uv": 0.0, "solar_rad": 0.0, "pres": 656.5, "vis": 14.9, "description": "Overcast clouds", "pod": "n", "lat": 35.3247, "lon": 75.551}, {"city": "Skārdu", "datetime": "2024-06-15:09", "timestamp_local": "2024-06-15T14:00:00", "temp": 61.9, "app_temp": 61.9, "rh": 27.0, "wind_spd": 4.9, "wind_gust_spd": 10.3, "precip": 0.0, "clouds": 21.0, "uv": 7.3, "solar_rad": 908.7545, "pres": 656.0, "vis": 14.9, "description": "Overcast clouds", "pod": "d", "lat": 35.3247, "lon": 75.551}, {"city": "Skārdu", "datetime": "2024-06-16:09", "timestamp_local": "2024-06-16T14:00:00", "temp": 64.3, "app_temp": 64.3, "rh": 31.0, "wind_spd": 4.9, "wind_gust_spd": 12.0, "precip": 0.003, "clouds": 0.0, "uv": 8.6, "solar_rad": 913.29, "pres": 657.5, "vis": 14.9, "description": "Scattered clouds", "pod": "d", "lat": 35.3247, "lon": 75.551}, {"city": "Skārdu", "datetime": "2024-06-17:09", "timestamp_local": "2024-06-17T14:00:00", "temp": 63.8, "app_temp": 63.8, "rh": 25.0, "wind_spd": 4.7, "wind_gust_spd": 11.8, "precip": 0.0, "clouds": 50.0, "uv": 5.6, "solar_rad": 835.8171, "pres": 657.5, "vis": 14.9, "description": "Overcast clouds", "pod": "d", "lat": 35.3247, "lon": 75.551}, {"city": "Skārdu", "datetime": "2024-06-18:09", "timestamp_local": "2024-06-18T14:00:00", "temp": 60.1, "app_temp": 60.1, "rh": 44.0, "wind_spd": 4.5, "wind_gust_spd": 18.3, "precip": 0.012, "clouds": 42.0, "uv": 6.1, "solar_rad": 871.0287, "pres": 656.0, "vis": 6.9, "description": "Overcast clouds", "pod": "d", "lat": 35.3247, "lon": 75.551}, {"city": "Skārdu", "datetime": "2024-06-19:09", "timestamp_local": "2024-06-19T14:00:00", "temp": 53.3, "app_temp": 53.3, "rh": 40.0, "wind_spd": 4.2, "wind_gust_spd": 10.6, "precip": 0.003, "clouds": 99.0, "uv": 2.7, "solar_rad": 122.507545, "pres": 634.5, "vis": 14.9, "description": "Overcast clouds", "pod": "d", "lat": 35.3247, "lon": 75.551}];
+
+// ═══════════════════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════════════════
+let DATA = RAW;
+let lineMetric = 'temp';
+let barMetric = 'temp';
+let pieMode = 'condition';
+let scatterY = 'rh';
+let heatMetric = 'temp';
+let hiddenCities = new Set();
+
+// Color palette for cities
+const CITIES = [...new Set(RAW.map(d => d.city))].sort();
+const COLORS = [
+  '#f97316','#3b82f6','#10b981','#a855f7','#ef4444','#eab308',
+  '#06b6d4','#ec4899','#84cc16','#f43f5e','#14b8a6','#8b5cf6',
+  '#fb923c','#60a5fa','#34d399','#c084fc','#f87171','#fbbf24'
+];
+const cityColor = city => COLORS[CITIES.indexOf(city) % COLORS.length];
+
+const metaLabel = {
+  temp: 'Temperature (°F)',
+  app_temp: 'Feels Like (°F)',
+  rh: 'Humidity (%)',
+  wind_spd: 'Wind Speed (m/s)',
+  wind_gust_spd: 'Wind Gust (m/s)',
+  solar_rad: 'Solar Radiation (W/m²)',
+  precip: 'Precipitation (mm)',
+  uv: 'UV Index'
+};
+
+// Tooltip
+const tt = document.getElementById('tooltip');
+function showTip(evt, html) {
+  tt.style.display = 'block';
+  tt.innerHTML = html;
+  moveTip(evt);
+}
+function moveTip(evt) {
+  const x = evt.clientX + 12, y = evt.clientY - 10;
+  tt.style.left = Math.min(x, window.innerWidth - 230) + 'px';
+  tt.style.top = Math.min(y, window.innerHeight - 120) + 'px';
+}
+function hideTip() { tt.style.display = 'none'; }
+
+// City filter
+const cf = document.getElementById('cityFilter');
+CITIES.forEach(c => {
+  const o = document.createElement('option');
+  o.value = c; o.textContent = c;
+  cf.appendChild(o);
+});
+cf.addEventListener('change', () => {
+  const v = cf.value;
+  DATA = v === 'all' ? RAW : RAW.filter(d => d.city === v);
+  document.getElementById('filterBadge').textContent = DATA.length + ' records';
+  renderAll();
+});
+
+// ═══════════════════════════════════════════════════════════
+// KPI
+// ═══════════════════════════════════════════════════════════
+function renderKPI() {
+  const maxT = DATA.reduce((a,b) => b.temp > a.temp ? b : a, DATA[0]);
+  const minT = DATA.reduce((a,b) => b.temp < a.temp ? b : a, DATA[0]);
+  const avgH = (DATA.reduce((s,d) => s + d.rh, 0) / DATA.length).toFixed(0);
+  const maxW = DATA.reduce((a,b) => b.wind_gust_spd > a.wind_gust_spd ? b : a, DATA[0]);
+  const totP = DATA.reduce((s,d) => s + d.precip, 0).toFixed(2);
+
+  document.getElementById('kpiMaxTemp').textContent = maxT.temp.toFixed(0) + '°F';
+  document.getElementById('kpiMaxTempCity').textContent = maxT.city + ' (' + maxT.datetime + ')';
+  document.getElementById('kpiMinTemp').textContent = minT.temp.toFixed(0) + '°F';
+  document.getElementById('kpiMinTempCity').textContent = minT.city;
+  document.getElementById('kpiHumidity').textContent = avgH + '%';
+  document.getElementById('kpiWindGust').textContent = maxW.wind_gust_spd.toFixed(1) + ' m/s';
+  document.getElementById('kpiWindCity').textContent = maxW.city;
+  document.getElementById('kpiPrecip').textContent = totP + 'mm';
+}
+
+// ═══════════════════════════════════════════════════════════
+// LINE CHART
+// ═══════════════════════════════════════════════════════════
+function renderLine() {
+  const container = document.getElementById('lineChart');
+  container.innerHTML = '';
+  const W = container.offsetWidth || 900, H = 260;
+  const m = {top:12, right:20, bottom:40, left:52};
+  const iW = W - m.left - m.right, iH = H - m.top - m.bottom;
+
+  const svg = d3.select(container).append('svg')
+    .attr('width', W).attr('height', H);
+  const g = svg.append('g').attr('transform', `translate(${m.left},${m.top})`);
+
+  // Group by date for x axis
+  const allTimes = [...new Set(DATA.map(d => d.timestamp_local))].sort();
+  const xScale = d3.scalePoint().domain(allTimes).range([0, iW]).padding(0.1);
+
+  const yExt = d3.extent(DATA, d => d[lineMetric]);
+  const yPad = (yExt[1] - yExt[0]) * 0.1 || 5;
+  const yScale = d3.scaleLinear().domain([yExt[0] - yPad, yExt[1] + yPad]).range([iH, 0]);
+
+  // Grid
+  g.append('g').attr('class','grid')
+    .call(d3.axisLeft(yScale).ticks(5).tickSize(-iW).tickFormat(''));
+
+  // X axis — show only date labels
+  const dateLabels = [...new Set(allTimes.map(t => t.slice(0,10)))];
+  g.append('g').attr('class','axis').attr('transform', `translate(0,${iH})`)
+    .call(d3.axisBottom(xScale)
+      .tickValues(allTimes.filter(t => t.endsWith('T00:00:00') || t.endsWith('T23:00:00')))
+      .tickFormat(t => t.slice(5,10))
+    )
+    .selectAll('text').style('fill','#64748b').style('font-size','10px');
+
+  g.append('g').attr('class','axis').call(d3.axisLeft(yScale).ticks(5))
+    .selectAll('text').style('fill','#64748b');
+
+  // Y label
+  g.append('text').attr('transform','rotate(-90)').attr('x',-iH/2).attr('y',-40)
+    .attr('text-anchor','middle').attr('fill','#64748b').attr('font-size','11px')
+    .text(metaLabel[lineMetric]);
+
+  // Lines per city
+  const byCityAll = d3.group(DATA, d => d.city);
+
+  byCityAll.forEach((rows, city) => {
+    if (hiddenCities.has(city)) return;
+    const sorted = [...rows].sort((a,b) => a.timestamp_local.localeCompare(b.timestamp_local));
+    const line = d3.line()
+      .x(d => xScale(d.timestamp_local))
+      .y(d => yScale(d[lineMetric]))
+      .defined(d => d[lineMetric] != null)
+      .curve(d3.curveMonotoneX);
+
+    g.append('path')
+      .datum(sorted)
+      .attr('fill','none')
+      .attr('stroke', cityColor(city))
+      .attr('stroke-width', 1.8)
+      .attr('opacity', 0.85)
+      .attr('d', line);
+
+    // Invisible wider hit area
+    g.append('path')
+      .datum(sorted)
+      .attr('fill','none')
+      .attr('stroke','transparent')
+      .attr('stroke-width',10)
+      .attr('d', line)
+      .on('mousemove', evt => {
+        showTip(evt, `<strong>${city}</strong>
+          <div>${metaLabel[lineMetric]}</div>`);
+      })
+      .on('mouseleave', hideTip);
+  });
+
+  // Overlay dots for interaction
+  g.selectAll('.dot')
+    .data(DATA.filter(d => d[lineMetric] != null))
+    .join('circle')
+    .attr('class','dot')
+    .attr('cx', d => xScale(d.timestamp_local))
+    .attr('cy', d => yScale(d[lineMetric]))
+    .attr('r', 0)
+    .attr('fill', d => cityColor(d.city))
+    .on('mouseover', function(evt, d) {
+      d3.select(this).attr('r', 4);
+      showTip(evt, `<strong>${d.city}</strong>
+        <div>${d.datetime}</div>
+        <div>${metaLabel[lineMetric]}: <b>${d[lineMetric]?.toFixed(1)}</b></div>`);
+    })
+    .on('mousemove', moveTip)
+    .on('mouseout', function() { d3.select(this).attr('r',0); hideTip(); });
+
+  // Legend
+  const legend = document.getElementById('lineLegend');
+  legend.innerHTML = '';
+  CITIES.forEach(city => {
+    if (!DATA.find(d => d.city === city)) return;
+    const item = document.createElement('div');
+    item.className = 'legend-item';
+    item.style.opacity = hiddenCities.has(city) ? '0.35' : '1';
+    item.innerHTML = `<div class="legend-dot" style="background:${cityColor(city)}"></div>${city}`;
+    item.addEventListener('click', () => {
+      if (hiddenCities.has(city)) hiddenCities.delete(city);
+      else hiddenCities.add(city);
+      renderLine();
+    });
+    legend.appendChild(item);
+  });
+}
+
+// ═══════════════════════════════════════════════════════════
+// BAR CHART
+// ═══════════════════════════════════════════════════════════
+function renderBar() {
+  const container = document.getElementById('barChart');
+  container.innerHTML = '';
+  const W = container.offsetWidth || 440, H = 280;
+  const m = {top:12, right:16, bottom:70, left:52};
+  const iW = W - m.left - m.right, iH = H - m.top - m.bottom;
+
+  // Average per city
+  const byCityArr = Array.from(d3.group(DATA, d => d.city), ([city, rows]) => ({
+    city,
+    val: d3.mean(rows, d => d[barMetric])
+  })).sort((a,b) => b.val - a.val);
+
+  const svg = d3.select(container).append('svg').attr('width', W).attr('height', H);
+  const g = svg.append('g').attr('transform', `translate(${m.left},${m.top})`);
+
+  const x = d3.scaleBand().domain(byCityArr.map(d=>d.city)).range([0,iW]).padding(0.22);
+  const y = d3.scaleLinear().domain([0, d3.max(byCityArr, d=>d.val)*1.08]).range([iH,0]);
+
+  g.append('g').attr('class','grid')
+    .call(d3.axisLeft(y).ticks(5).tickSize(-iW).tickFormat(''));
+
+  g.append('g').attr('class','axis').attr('transform',`translate(0,${iH})`)
+    .call(d3.axisBottom(x))
+    .selectAll('text')
+    .attr('transform','rotate(-40)').attr('text-anchor','end')
+    .style('fill','#64748b').style('font-size','9.5px');
+
+  g.append('g').attr('class','axis').call(d3.axisLeft(y).ticks(5))
+    .selectAll('text').style('fill','#64748b');
+
+  g.append('text').attr('transform','rotate(-90)').attr('x',-iH/2).attr('y',-40)
+    .attr('text-anchor','middle').attr('fill','#64748b').attr('font-size','11px')
+    .text(metaLabel[barMetric]);
+
+  g.selectAll('rect').data(byCityArr).join('rect')
+    .attr('x', d => x(d.city))
+    .attr('y', d => y(d.val))
+    .attr('width', x.bandwidth())
+    .attr('height', d => iH - y(d.val))
+    .attr('fill', d => cityColor(d.city))
+    .attr('rx', 3)
+    .attr('opacity', 0.9)
+    .on('mouseover', function(evt,d) {
+      d3.select(this).attr('opacity',1);
+      showTip(evt, `<strong>${d.city}</strong>
+        <div>Avg ${metaLabel[barMetric]}: <b>${d.val.toFixed(1)}</b></div>`);
+    })
+    .on('mousemove', moveTip)
+    .on('mouseout', function() { d3.select(this).attr('opacity',0.9); hideTip(); });
+}
+
+// ═══════════════════════════════════════════════════════════
+// PIE CHART
+// ═══════════════════════════════════════════════════════════
+function renderPie() {
+  const container = document.getElementById('pieChart');
+  container.innerHTML = '';
+  const W = 220, H = 220, R = 88;
+
+  let grouped;
+  if (pieMode === 'condition') {
+    const condMap = {
+      'Clear Sky':'Clear Sky', 'Few clouds':'Few clouds',
+      'Scattered clouds':'Scattered clouds', 'Overcast clouds':'Overcast clouds',
+      'Broken clouds':'Broken clouds', 'Light shower rain':'Rain',
+      'Thunderstorm with rain':'Thunderstorm'
+    };
+    const counts = {};
+    DATA.forEach(d => {
+      const k = condMap[d.description] || 'Other';
+      counts[k] = (counts[k]||0) + 1;
+    });
+    grouped = Object.entries(counts).sort((a,b) => b[1]-a[1]);
+  } else {
+    const day = DATA.filter(d=>d.pod==='d').length;
+    const night = DATA.filter(d=>d.pod==='n').length;
+    grouped = [['Daytime',day],['Nighttime',night]];
+  }
+
+  const total = grouped.reduce((s,[,v])=>s+v,0);
+  const pieColors = ['#f97316','#3b82f6','#10b981','#a855f7','#ef4444','#eab308','#06b6d4'];
+
+  const svg = d3.select(container).append('svg').attr('width',W).attr('height',H);
+  const g = svg.append('g').attr('transform',`translate(${W/2},${H/2})`);
+
+  const pie = d3.pie().value(d=>d[1]).sort(null);
+  const arc = d3.arc().innerRadius(50).outerRadius(R);
+  const arcH = d3.arc().innerRadius(50).outerRadius(R+8);
+
+  const arcs = g.selectAll('path').data(pie(grouped)).join('path')
+    .attr('d', arc)
+    .attr('fill', (d,i) => pieColors[i % pieColors.length])
+    .attr('stroke','#111827').attr('stroke-width',1.5)
+    .on('mouseover', function(evt,d) {
+      d3.select(this).attr('d', arcH);
+      showTip(evt, `<strong>${d.data[0]}</strong>
+        <div>${d.data[1]} readings (${((d.data[1]/total)*100).toFixed(1)}%)</div>`);
+    })
+    .on('mousemove', moveTip)
+    .on('mouseout', function(evt,d) { d3.select(this).attr('d', arc); hideTip(); });
+
+  // Center label
+  g.append('text').attr('text-anchor','middle').attr('fill','#fff')
+    .attr('font-size','11px').attr('dy','-0.3em').text(total);
+  g.append('text').attr('text-anchor','middle').attr('fill','#64748b')
+    .attr('font-size','9px').attr('dy','1em').text('readings');
+
+  // Legend
+  const leg = document.createElement('div');
+  leg.style.cssText = 'display:flex;flex-direction:column;gap:5px;justify-content:center;flex:1;min-width:120px;';
+  grouped.forEach(([k,v],i) => {
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;align-items:center;gap:6px;font-size:11px;color:#94a3b8;';
+    row.innerHTML = `<div style="width:8px;height:8px;border-radius:50%;background:${pieColors[i%pieColors.length]};flex-shrink:0"></div>${k} <span style="color:#fff;margin-left:auto">${((v/total)*100).toFixed(0)}%</span>`;
+    leg.appendChild(row);
+  });
+  container.appendChild(leg);
+}
+
+// ═══════════════════════════════════════════════════════════
+// SCATTER PLOT
+// ═══════════════════════════════════════════════════════════
+function renderScatter() {
+  const container = document.getElementById('scatterChart');
+  container.innerHTML = '';
+  const W = container.offsetWidth || 440, H = 280;
+  const m = {top:12, right:16, bottom:40, left:55};
+  const iW = W - m.left - m.right, iH = H - m.top - m.bottom;
+
+  const valid = DATA.filter(d => d.temp != null && d[scatterY] != null);
+
+  const svg = d3.select(container).append('svg').attr('width',W).attr('height',H);
+  const g = svg.append('g').attr('transform',`translate(${m.left},${m.top})`);
+
+  const xExt = d3.extent(valid, d => d.temp);
+  const yExt = d3.extent(valid, d => d[scatterY]);
+  const xS = d3.scaleLinear().domain([xExt[0]-2, xExt[1]+2]).range([0,iW]);
+  const yS = d3.scaleLinear().domain([yExt[0]-2, yExt[1]+2]).range([iH,0]);
+
+  g.append('g').attr('class','grid')
+    .call(d3.axisLeft(yS).ticks(5).tickSize(-iW).tickFormat(''));
+
+  g.append('g').attr('class','axis').attr('transform',`translate(0,${iH})`)
+    .call(d3.axisBottom(xS).ticks(6)).selectAll('text').style('fill','#64748b');
+  g.append('g').attr('class','axis').call(d3.axisLeft(yS).ticks(5))
+    .selectAll('text').style('fill','#64748b');
+
+  g.append('text').attr('x',iW/2).attr('y',iH+34).attr('text-anchor','middle')
+    .attr('fill','#64748b').attr('font-size','11px').text('Temperature (°F)');
+  g.append('text').attr('transform','rotate(-90)').attr('x',-iH/2).attr('y',-42)
+    .attr('text-anchor','middle').attr('fill','#64748b').attr('font-size','11px')
+    .text(metaLabel[scatterY]);
+
+  // Sample down for scatter if too many points
+  const sample = valid.length > 300 ? valid.filter((_,i) => i % 2 === 0) : valid;
+
+  g.selectAll('circle').data(sample).join('circle')
+    .attr('cx', d => xS(d.temp))
+    .attr('cy', d => yS(d[scatterY]))
+    .attr('r', 3.5)
+    .attr('fill', d => cityColor(d.city))
+    .attr('opacity', 0.65)
+    .on('mouseover', function(evt,d) {
+      d3.select(this).attr('r',6).attr('opacity',1);
+      showTip(evt, `<strong>${d.city}</strong>
+        <div>${d.datetime}</div>
+        <div>Temp: <b>${d.temp.toFixed(1)}°F</b></div>
+        <div>${metaLabel[scatterY]}: <b>${d[scatterY].toFixed(1)}</b></div>`);
+    })
+    .on('mousemove', moveTip)
+    .on('mouseout', function() { d3.select(this).attr('r',3.5).attr('opacity',0.65); hideTip(); });
+}
+
+// ═══════════════════════════════════════════════════════════
+// HEATMAP
+// ═══════════════════════════════════════════════════════════
+function renderHeatmap() {
+  const container = document.getElementById('heatmapChart');
+  container.innerHTML = '';
+  const W = container.offsetWidth || 900;
+  const days = ['2024-06-14','2024-06-15','2024-06-16','2024-06-17','2024-06-18','2024-06-19'];
+  const cities = [...new Set(DATA.map(d => d.city))].sort();
+
+  const m = {top:8, right:20, bottom:50, left:100};
+  const iW = W - m.left - m.right;
+  const cellH = 28, iH = cities.length * cellH;
+  const H = iH + m.top + m.bottom;
+
+  // Compute mean per (city, day)
+  const means = {};
+  DATA.forEach(d => {
+    const day = d.datetime.slice(0,10);
+    const k = d.city + '|' + day;
+    if (!means[k]) means[k] = [];
+    means[k].push(d[heatMetric]);
+  });
+  const grid = [];
+  cities.forEach(city => {
+    days.forEach(day => {
+      const vals = means[city+'|'+day];
+      grid.push({city, day, val: vals ? d3.mean(vals) : null});
+    });
+  });
+
+  const validVals = grid.filter(d=>d.val!=null).map(d=>d.val);
+  const vExt = d3.extent(validVals);
+  const color = d3.scaleSequential()
+    .domain(vExt)
+    .interpolator(heatMetric === 'precip' ? d3.interpolateBlues :
+                   heatMetric === 'rh' ? d3.interpolateCool :
+                   heatMetric === 'uv' ? d3.interpolateYlOrRd :
+                   d3.interpolateRdYlBu.toString() === d3.interpolateRdYlBu.toString() ?
+                   t => d3.interpolateRdYlBu(1-t) : t => d3.interpolateRdYlBu(1-t));
+
+  const xS = d3.scaleBand().domain(days).range([0,iW]).padding(0.05);
+  const yS = d3.scaleBand().domain(cities).range([0,iH]).padding(0.05);
+
+  const svg = d3.select(container).append('svg').attr('width',W).attr('height',H);
+  const g = svg.append('g').attr('transform',`translate(${m.left},${m.top})`);
+
+  g.append('g').attr('class','axis').attr('transform',`translate(0,${iH})`)
+    .call(d3.axisBottom(xS).tickFormat(d => d.slice(5)))
+    .selectAll('text').style('fill','#64748b').style('font-size','11px');
+
+  g.append('g').attr('class','axis').call(d3.axisLeft(yS))
+    .selectAll('text').style('fill','#94a3b8').style('font-size','10px');
+
+  g.selectAll('rect').data(grid).join('rect')
+    .attr('x', d => xS(d.day))
+    .attr('y', d => yS(d.city))
+    .attr('width', xS.bandwidth())
+    .attr('height', yS.bandwidth())
+    .attr('fill', d => d.val == null ? '#1a2235' : color(d.val))
+    .attr('rx', 2)
+    .on('mouseover', function(evt,d) {
+      d3.select(this).attr('stroke','#fff').attr('stroke-width',1.5);
+      showTip(evt, `<strong>${d.city}</strong>
+        <div>${d.day}</div>
+        <div>${metaLabel[heatMetric]}: <b>${d.val!=null ? d.val.toFixed(1) : 'N/A'}</b></div>`);
+    })
+    .on('mousemove', moveTip)
+    .on('mouseout', function() { d3.select(this).attr('stroke','none'); hideTip(); });
+
+  // Value labels
+  g.selectAll('.cell-label').data(grid.filter(d=>d.val!=null)).join('text')
+    .attr('class','cell-label')
+    .attr('x', d => xS(d.day) + xS.bandwidth()/2)
+    .attr('y', d => yS(d.city) + yS.bandwidth()/2 + 4)
+    .attr('text-anchor','middle')
+    .attr('font-size','9px')
+    .attr('fill', d => {
+      const lum = d3.hsl(color(d.val)).l;
+      return lum > 0.5 ? '#1a2235' : '#fff';
+    })
+    .text(d => d.val.toFixed(heatMetric==='precip'?2:0));
+
+  // Color scale bar
+  const gradW = 200, gradH = 10;
+  const grad = svg.append('defs').append('linearGradient').attr('id','hgrad');
+  grad.selectAll('stop').data(d3.range(0,1.01,0.1)).join('stop')
+    .attr('offset', d => d*100+'%')
+    .attr('stop-color', d => color(vExt[0] + d*(vExt[1]-vExt[0])));
+
+  const gx = m.left + iW - gradW;
+  svg.append('rect').attr('x',gx).attr('y',H-30).attr('width',gradW).attr('height',gradH)
+    .attr('fill','url(#hgrad)').attr('rx',3);
+  svg.append('text').attr('x',gx).attr('y',H-35).attr('fill','#64748b').attr('font-size','9px')
+    .text(vExt[0].toFixed(0));
+  svg.append('text').attr('x',gx+gradW).attr('y',H-35).attr('fill','#64748b')
+    .attr('font-size','9px').attr('text-anchor','end').text(vExt[1].toFixed(0));
+  svg.append('text').attr('x',gx+gradW/2).attr('y',H-35).attr('fill','#64748b')
+    .attr('font-size','9px').attr('text-anchor','middle').text(metaLabel[heatMetric]);
+}
+
+// ═══════════════════════════════════════════════════════════
+// CONTROL CALLBACKS
+// ═══════════════════════════════════════════════════════════
+function setLineMetric(m, btn) {
+  lineMetric = m;
+  btn.parentElement.querySelectorAll('.sm-btn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  renderLine();
+}
+function setBarMetric(m, btn) {
+  barMetric = m;
+  btn.parentElement.querySelectorAll('.sm-btn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  renderBar();
+}
+function setPieMode(m, btn) {
+  pieMode = m;
+  btn.parentElement.querySelectorAll('.sm-btn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  renderPie();
+}
+function setScatterY(m, btn) {
+  scatterY = m;
+  btn.parentElement.querySelectorAll('.sm-btn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  renderScatter();
+}
+function setHeatMetric(m, btn) {
+  heatMetric = m;
+  btn.parentElement.querySelectorAll('.sm-btn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  renderHeatmap();
+}
+
+function renderAll() {
+  renderKPI();
+  renderLine();
+  renderBar();
+  renderPie();
+  renderScatter();
+  renderHeatmap();
+}
+
+// ═══════════════════════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════════════════════
+renderAll();
+window.addEventListener('resize', () => {
+  renderLine(); renderBar(); renderScatter(); renderHeatmap();
+});
+</script>
+</body>
+</html>
